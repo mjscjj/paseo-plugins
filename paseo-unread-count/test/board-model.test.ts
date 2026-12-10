@@ -5,6 +5,7 @@ import {
   buildCards,
   dragColumns,
   groupCards,
+  groupDays,
   isRecent,
   matches,
   sidebarLabel,
@@ -105,6 +106,26 @@ test("拖列宽：两列此消彼长，太窄就收起，收起的能拖开", ()
   assert.deepEqual(dragColumns([300, 300, 300], 0, 9999), [600, 0, 300]);
   assert.deepEqual(dragColumns([40, 500, 300], 0, 20), [0, 480, 300]);
   assert.deepEqual(dragColumns([40, 500, 300], 0, 160), [200, 340, 300]);
+  assert.deepEqual(dragColumns([70, 70, 70], 0, 5), [70, 70, 70]);
+});
+
+test("按天分：新的一天在前，同一天里有事的在前", () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+  const now = new Date(2026, 11, 10, 12).getTime();
+  const cards = buildCards(
+    [
+      agent("a", { ...unseen, lastUserMessageAt: at(9, 23) }),
+      agent("b", { ...unseen, lastUserMessageAt: at(10, 9) }),
+      agent("c", { ...failed, lastUserMessageAt: at(10, 1) }),
+      agent("d", { ...failed, lastUserMessageAt: at(8, 5) }),
+      agent("e", { ...unseen, lastUserMessageAt: new Date(2025, 11, 31, 5).toISOString() }),
+    ],
+    now,
+  );
+  assert.deepEqual(
+    groupDays(toBoard(cards).review, now).map((day) => [day.label, day.cards.map((card) => card.agent.id).join("")]),
+    [["今天", "cb"], ["昨天", "a"], ["12月8日 周二", "d"], ["2025年12月31日 周三", "e"]],
+  );
 });
 
 test("分组：同项目挨着，先后跟着卡片顺序", () => {

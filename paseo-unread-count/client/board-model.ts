@@ -118,12 +118,40 @@ function toCard(agent: AgentData, children: readonly AgentData[], parent: AgentD
   return { key, agent, children, parent, column, alert };
 }
 
-/** 有事的排最上面；其余看发话时间，不看 updatedAt，点开看一眼它就会变。 */
+/** 新的一天在前；同一天里有事的在前，再看发话时间。不看 updatedAt，点开看一眼它就会变。 */
 export function toBoard(cards: readonly Card[]): Board {
   const board: Record<ColumnId, Card[]> = { running: [], review: [], done: [] };
   for (const card of cards) board[card.column].push(card);
-  for (const id of COLUMN_IDS) board[id].sort((a, b) => alertRank(a) - alertRank(b) || millis(startedAt(b.agent)) - millis(startedAt(a.agent)));
+  for (const id of COLUMN_IDS) {
+    board[id].sort((a, b) => dayOf(b) - dayOf(a) || alertRank(a) - alertRank(b) || startedMs(b) - startedMs(a));
+  }
   return board;
+}
+
+export interface DayGroup {
+  label: string;
+  cards: Card[];
+}
+
+/** 按天分开；传进来的卡片已经按天排好。 */
+export function groupDays(cards: readonly Card[], now: number): DayGroup[] {
+  const days = new Map<number, DayGroup>();
+  for (const card of cards) {
+    const day = dayOf(card);
+    const group = days.get(day) ?? { label: dayLabel(day, now), cards: [] };
+    days.set(day, group);
+    group.cards.push(card);
+  }
+  return [...days.values()];
+}
+
+function dayLabel(day: number, now: number): string {
+  const ago = Math.round((new Date(now).setHours(0, 0, 0, 0) - day) / 86_400_000);
+  if (ago <= 0) return "今天";
+  if (ago === 1) return "昨天";
+  const date = new Date(day);
+  const year = date.getFullYear() === new Date(now).getFullYear() ? "" : `${date.getFullYear()}年`;
+  return `${year}${date.getMonth() + 1}月${date.getDate()}日 周${"日一二三四五六"[date.getDay()]}`;
 }
 
 export interface CardGroup {
@@ -161,6 +189,15 @@ export function alertsOf(cards: readonly Card[], kind: Alert["kind"]): Card[] {
 
 function alertRank(card: Card): number {
   return card.alert ? ALERT_KINDS.indexOf(card.alert.kind) : ALERT_KINDS.length;
+}
+
+function startedMs(card: Card): number {
+  return millis(startedAt(card.agent));
+}
+
+/** 最后发话那天的零点，按看的人所在的时区。 */
+function dayOf(card: Card): number {
+  return new Date(startedMs(card)).setHours(0, 0, 0, 0);
 }
 
 function startedAt(agent: AgentData): string {
@@ -229,10 +266,11 @@ const NARROWEST = 80;
 export function dragColumns(pixels: readonly number[], index: number, dx: number): number[] {
   const sum = pixels[index]! + pixels[index + 1]!;
   const left = Math.min(Math.max(pixels[index]! + dx, 0), sum);
-  return pixels.map((width, i) => {
+  const widths = pixels.map((width, i) => {
     const next = i === index ? left : i === index + 1 ? sum - left : width;
     return next < NARROWEST ? 0 : Math.round(next);
   });
+  return widths.some((width) => width > 0) ? widths : [...pixels];
 }
 
 // ── 文字 ────────────────────────────────────────────

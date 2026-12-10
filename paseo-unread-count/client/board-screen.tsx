@@ -16,6 +16,7 @@ import {
   type ColumnId,
   type Filter,
   groupCards,
+  groupDays,
   isActive,
   isRecent,
   keyOf,
@@ -132,7 +133,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
           onResponderRelease={() => select(null)}
         >
           <View style={{ padding: compact ? 12 : 16, paddingBottom: 10, gap: 10 }}>
-            <AlertBar cards={cards} onOpen={select} />
+            <AlertBar cards={cards} selected={selected} onOpen={select} />
             <Filters
               filter={filter}
               onChange={setFilter}
@@ -146,7 +147,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
             {compact ? <Tabs board={board} current={tab} onPick={setTab} /> : null}
           </View>
           {compact ? (
-            <ColumnView id={tab} cards={board[tab]} bare {...shared} />
+            <ColumnView key={tab} id={tab} cards={board[tab]} bare {...shared} />
           ) : (
             <Columns
               widths={view.widths}
@@ -211,22 +212,29 @@ function tabsFor(agents: readonly AgentData[], current: AgentData, card: Card | 
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-/** 要批准、出错、等待重试，不管筛选成什么样都在最上面提醒；点一下打开那个会话。 */
-function AlertBar({ cards, onOpen }: { cards: readonly Card[]; onOpen(agentKey: string): void }) {
+/** 要批准、出错、等待重试，不管筛选成什么样都在最上面提醒；点一下打开一个，再点看下一个。 */
+function AlertBar({
+  cards,
+  selected,
+  onOpen,
+}: {
+  cards: readonly Card[];
+  selected: string | null;
+  onOpen(agentKey: string): void;
+}) {
   const colors = useColors();
-  const alerts = ALERT_KINDS.flatMap((kind) => alertsOf(cards, kind));
-  if (alerts.length === 0) return null;
+  if (!cards.some((card) => card.alert)) return null;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} testID="board-alerts">
       {ALERT_KINDS.map((kind) => {
-        const group = alerts.filter((card) => card.alert?.kind === kind);
-        if (group.length === 0) return null;
+        const keys = alertsOf(cards, kind).map((card) => card.alert!.agentKey);
+        if (keys.length === 0) return null;
         const color = ALERT_COLORS[kind];
         return (
           <Pressable
             key={kind}
             accessibilityRole="button"
-            onPress={() => onOpen(group[0]!.alert!.agentKey)}
+            onPress={() => onOpen(keys[(keys.indexOf(selected ?? "") + 1) % keys.length]!)}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -241,7 +249,7 @@ function AlertBar({ cards, onOpen }: { cards: readonly Card[]; onOpen(agentKey: 
           >
             <Icon name={kind === "ask" ? "BellRing" : kind === "error" ? "CircleAlert" : "RotateCw"} size={14} color={colors[color]} />
             <Label size={13} weight="600" color={color}>
-              {`${group.length} 个${ALERT_LABELS[kind]}`}
+              {`${keys.length} 个${ALERT_LABELS[kind]}`}
             </Label>
           </Pressable>
         );
@@ -284,6 +292,7 @@ function ColumnView({
   const [showOld, setShowOld] = useState(false);
   const shown = id === "done" && !showOld && !searching ? cards.filter((card) => isRecent(card, now)) : cards;
   const folded = cards.length - shown.length;
+  let room = limit;
   const { title, icon, empty } = COLUMNS[id];
   const cardView = (card: Card, where: string) => (
     <CardView key={card.key} card={card} where={where} selected={card.key === selectedKey} now={now} onOpen={onOpen} />
@@ -303,28 +312,42 @@ function ColumnView({
         </View>
       )}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 24, paddingHorizontal: bare ? 12 : 0 }}>
-        {grouped
-          ? groupCards(shown.slice(0, limit), placeOf, showHost).map((group) => (
-              <View key={`${group.project}\n${group.where}`} style={{ gap: 6, paddingBottom: 8 }}>
-                <View style={{ flexDirection: "row", gap: 6 }}>
-                  <Label weight="600" lines={1} style={{ flexShrink: 1 }}>
-                    {group.project}
-                  </Label>
-                  <Label color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
-                    {group.where}
-                  </Label>
-                </View>
-                {group.cards.map((card) => cardView(card, ""))}
+        {groupDays(shown, now).map((day) => {
+          const visible = day.cards.slice(0, room);
+          room -= visible.length;
+          return visible.length === 0 ? null : (
+            <View key={day.label} style={{ gap: 8, paddingBottom: 8 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Label size={13} weight="600">
+                  {`${day.label} · ${day.cards.length}`}
+                </Label>
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
               </View>
-            ))
-          : shown.slice(0, limit).map((card) => {
-              const { project, workspace, host } = placeOf(card.agent);
-              return cardView(card, [project, workspace, showHost ? host : ""].filter(Boolean).join(" · "));
-            })}
+              {grouped
+                ? groupCards(visible, placeOf, showHost).map((group) => (
+                    <View key={`${group.project}\n${group.where}`} style={{ gap: 6, paddingBottom: 4 }}>
+                      <View style={{ flexDirection: "row", gap: 6 }}>
+                        <Label lines={1} style={{ flexShrink: 0, maxWidth: "60%" }}>
+                          {group.project}
+                        </Label>
+                        <Label color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
+                          {group.where}
+                        </Label>
+                      </View>
+                      {group.cards.map((card) => cardView(card, ""))}
+                    </View>
+                  ))
+                : visible.map((card) => {
+                    const { project, workspace, host } = placeOf(card.agent);
+                    return cardView(card, [project, workspace, showHost ? host : ""].filter(Boolean).join(" · "));
+                  })}
+            </View>
+          );
+        })}
         {shown.length > limit ? (
           <Button label={`还有 ${shown.length - limit} 个，再显示一些`} onPress={() => setLimit(limit + PAGE)} />
         ) : folded > 0 ? (
-          <Button label={`显示 3 天前的 ${folded} 个`} onPress={() => setShowOld(true)} />
+          <Button label={`显示更早的 ${folded} 个`} onPress={() => setShowOld(true)} />
         ) : null}
         {cards.length === 0 ? (
           <Label color="foregroundMuted" style={{ paddingVertical: 16, textAlign: "center" }}>
