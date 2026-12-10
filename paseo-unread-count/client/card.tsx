@@ -67,7 +67,7 @@ export const CardView = memo(function CardView({
       >
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 2 }}>
-            <Label size={13} weight="600" lines={2} style={{ flexShrink: 1 }}>
+            <Label size={13} weight="600" lines={2} style={{ flexShrink: 1, minWidth: 0 }}>
               {tagsOf(place).map((tag, index) => (
                 <TagText key={index} tag={tag} />
               ))}
