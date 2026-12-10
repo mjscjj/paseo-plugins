@@ -14,6 +14,7 @@ const viewSettings = defineSettings({
     grouped: z.boolean().default(false),
     widths: z.array(z.number()).length(3).default([1, 1, 1]),
     highlight: z.array(z.enum(PLACE_KINDS)).default(["host"]),
+    plain: z.array(z.enum(PLACE_KINDS)).default([]),
   }),
 });
 export interface View {
@@ -21,11 +22,13 @@ export interface View {
   grouped: boolean;
   /** 三列的相对宽度，0 是收起。 */
   widths: number[];
-  /** 名字前面用颜色突出哪几样。 */
+  /** 名字前面突出哪几样。 */
   highlight: PlaceKind[];
+  /** 其中不上颜色、用灰底的。 */
+  plain: PlaceKind[];
 }
 
-const DEFAULT: View = { showChildren: false, grouped: false, widths: [1, 1, 1], highlight: ["host"] };
+const DEFAULT: View = { showChildren: false, grouped: false, widths: [1, 1, 1], highlight: ["host"], plain: [] };
 
 export function useView(): [View, (patch: Partial<View>) => void] {
   const settings = useSettings(viewSettings);

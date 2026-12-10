@@ -79,7 +79,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   );
   const showHost = hosts.length > 1;
   const highlight = view.highlight.filter((kind) => kind !== "host" || showHost);
-  const tagsOf = useMemo(() => tagger([...places.values()], highlight), [places, highlight.join()]);
+  const tagsOf = useMemo(() => tagger([...places.values()], highlight, view.plain), [places, highlight.join(), view.plain.join()]);
   const projects = useMemo(() => toOptions(cards.map((card) => placeOf(card.agent).project)), [cards, placeOf]);
 
   // 选中哪个会话用页面内状态，不用 openScreen 的参数：每调一次 openScreen，App 就多叠一层看板页面。

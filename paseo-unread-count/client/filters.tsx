@@ -1,5 +1,5 @@
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import { type Filter, PLACE_KINDS, type PlaceKind } from "./board-model.ts";
 import { Button, Dialog, Label, useColors } from "./ui-bits.tsx";
@@ -65,7 +65,7 @@ export function Filters({
         <Picker title="机器" all="全部机器" icon="Server" value={filter.hostId} options={hosts} onChange={(hostId) => onChange({ ...filter, hostId })} />
       ) : null}
       <Toggle label="子 Agent" on={view.showChildren} onChange={(showChildren) => onView({ showChildren })} />
-      <Highlight value={view.highlight} showHost={hosts.length > 1} onChange={(highlight) => onView({ highlight })} />
+      <Highlight view={view} showHost={hosts.length > 1} onView={onView} />
       <Toggle label="按工作区分组" on={view.grouped} onChange={(grouped) => onView({ grouped })} />
     </View>
   );
@@ -85,10 +85,13 @@ function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange(
         style={{
           width: 28,
           height: 16,
-          padding: 2,
+          padding: 1,
           borderRadius: 8,
           alignItems: on ? "flex-end" : "flex-start",
-          backgroundColor: on ? colors.accent : colors.border,
+          // 关着时加一圈边，不然在选中的行上看不见底。
+          borderWidth: 1,
+          borderColor: on ? colors.accent : colors.foregroundMuted,
+          backgroundColor: on ? colors.accent : "transparent",
         }}
       >
         <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: on ? colors.accentForeground : colors.foregroundMuted }} />
@@ -100,23 +103,31 @@ function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange(
 
 const PLACE_NAMES: Record<PlaceKind, string> = { host: "机器", project: "项目", workspace: "工作区" };
 
-/** 选哪几样用颜色突出，放在名字前面。 */
-function Highlight({ value, showHost, onChange }: { value: readonly PlaceKind[]; showHost: boolean; onChange(value: PlaceKind[]): void }) {
+/** 选哪几样放在名字前面突出，每样能单独关掉颜色。 */
+function Highlight({ view, showHost, onView }: { view: BoardView; showHost: boolean; onView(patch: Partial<BoardView>): void }) {
   const [open, setOpen] = useState(false);
-  const toggle = (kind: PlaceKind) => onChange(PLACE_KINDS.filter((item) => value.includes(item) !== (item === kind)));
+  const flip = (kinds: readonly PlaceKind[], kind: PlaceKind) => PLACE_KINDS.filter((item) => kinds.includes(item) !== (item === kind));
   return (
     <>
       <Button icon="Palette" label="突出显示" onPress={() => setOpen(true)} />
-      <Dialog title="名字前面用颜色突出" open={open} onOpenChange={setOpen} style={{ padding: 8, gap: 2 }}>
+      <Dialog title="名字前面突出显示" open={open} onOpenChange={setOpen} style={{ padding: 8, gap: 2 }}>
         {PLACE_KINDS.filter((kind) => kind !== "host" || showHost).map((kind) => (
-          <OptionRow key={kind} label={PLACE_NAMES[kind]} selected={value.includes(kind)} onPress={() => toggle(kind)} />
+          <OptionRow
+              key={kind}
+              label={PLACE_NAMES[kind]}
+              selected={view.highlight.includes(kind)}
+              onPress={() => onView({ highlight: flip(view.highlight, kind) })}
+            >
+              <Toggle label="颜色" on={!view.plain.includes(kind)} onChange={() => onView({ plain: flip(view.plain, kind) })} />
+            </OptionRow>
         ))}
       </Dialog>
     </>
   );
 }
 
-function OptionRow({ label, selected, onPress }: { label: string; selected: boolean; onPress(): void }) {
+/** children 是这一行自己的设置，选中了才显示。 */
+function OptionRow({ label, selected, onPress, children }: { label: string; selected: boolean; onPress(): void; children?: ReactNode }) {
   const colors = useColors();
   return (
     <Pressable
@@ -136,6 +147,7 @@ function OptionRow({ label, selected, onPress }: { label: string; selected: bool
       <Label size={14} lines={1} style={{ flex: 1 }}>
         {label}
       </Label>
+      {selected ? children : null}
       {selected ? <Icon name="Check" size={16} color={colors.accent} /> : null}
     </Pressable>
   );

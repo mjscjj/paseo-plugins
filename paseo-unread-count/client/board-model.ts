@@ -259,7 +259,7 @@ function firstLine(text: string | null): string {
 // ── 在跑的过程 ──────────────────────────────────────
 
 export interface ProgressLine {
-  kind: "think" | "say" | "tool";
+  kind: "say" | "tool";
   text: string;
 }
 
@@ -271,39 +271,42 @@ const TOOL_TEXT: Record<string, (count: string) => string> = {
   other: (count) => `用了 ${count} 次其他工具`,
 };
 
-/** 这一轮最近三步，连着的工具并成一步。truncated：前面还有没读进来的。 */
+/** 这一轮最近说的三句话，再加最后一句之后动的工具。truncated：前面还有没读进来的。 */
 export function progressLines(items: readonly TimelineItem[], truncated: boolean): ProgressLine[] {
-  type Tool = Extract<TimelineItem, { type: "tool_call" }>;
-  const steps: (ProgressLine | Tool[])[] = [];
+  const said: string[] = [];
+  let tools: Tool[] = [];
   for (const item of items) {
-    const last = steps.at(-1);
     if (item.type === "user_message") {
-      steps.length = 0;
+      said.length = 0;
+      tools = [];
       truncated = false;
     } else if (item.type === "tool_call" && item.name !== "task_notification") {
-      if (Array.isArray(last)) last.push(item);
-      else steps.push([item]);
-    } else if (item.type === "reasoning" || item.type === "assistant_message") {
+      tools.push(item);
+    } else if (item.type === "assistant_message") {
       const text = item.text.replace(/[*`#]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
-      if (text) steps.push({ kind: item.type === "reasoning" ? "think" : "say", text });
+      if (!text) continue;
+      said.push(text);
+      tools = [];
     }
   }
-  const toLine = (step: ProgressLine | Tool[], index: number): ProgressLine =>
-    Array.isArray(step) ? { kind: "tool", text: toolsText(step, truncated && index === 0) } : step;
-  return steps.map(toLine).slice(-3);
+  const lines: ProgressLine[] = said.slice(-3).map((text) => ({ kind: "say", text }));
+  if (tools.length > 0) lines.push({ kind: "tool", text: toolsText(tools, truncated && said.length === 0) });
+  return lines;
+}
 
-  function toolsText(tools: readonly Tool[], more: boolean): string {
-    const current = tools.at(-1)!;
-    if (current.status === "running") {
-      return `${current.detail.type === "shell" ? "正在运行" : `正在用 ${current.name}`} ${detailText(current.detail)}`.trim();
-    }
-    const counts = new Map<string, number>();
-    for (const { detail } of tools) {
-      const kind = detail.type === "write" ? "edit" : detail.type in TOOL_TEXT ? detail.type : "other";
-      counts.set(kind, (counts.get(kind) ?? 0) + 1);
-    }
-    return [...counts].map(([kind, count]) => TOOL_TEXT[kind]!(`${count}${more ? "+" : ""}`)).join("，");
+type Tool = Extract<TimelineItem, { type: "tool_call" }>;
+
+function toolsText(tools: readonly Tool[], more: boolean): string {
+  const current = tools.at(-1)!;
+  if (current.status === "running") {
+    return `${current.detail.type === "shell" ? "正在运行" : `正在用 ${current.name}`} ${detailText(current.detail)}`.trim();
   }
+  const counts = new Map<string, number>();
+  for (const { detail } of tools) {
+    const kind = detail.type === "write" ? "edit" : detail.type in TOOL_TEXT ? detail.type : "other";
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return [...counts].map(([kind, count]) => TOOL_TEXT[kind]!(`${count}${more ? "+" : ""}`)).join("，");
 }
 
 // ── 筛选 ────────────────────────────────────────────

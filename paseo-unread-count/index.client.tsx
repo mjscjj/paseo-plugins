@@ -1,6 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { disposeStore } from "./client/agent-store.ts";
 import { BOARD_SCREEN_ID, BoardScreen } from "./client/board-screen.tsx";
+import { CompactButton } from "./client/compact.tsx";
 import { BoardSidebarItem, UnreadWorkspaceBadge } from "./client/sidebar.tsx";
 
 export default function contribute(client: PluginClientContext) {
@@ -13,6 +14,7 @@ export default function contribute(client: PluginClientContext) {
       icon: "Bell",
       Component: UnreadWorkspaceBadge,
     }),
+    client.addComposerItem({ id: "compact-context", Component: CompactButton }),
     client.addCommandCenterItem({
       id: "open-unread-overview",
       title: "打开会话看板",

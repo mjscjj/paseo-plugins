@@ -4,9 +4,9 @@ import type { AgentData, ProgressLine } from "./board-model.ts";
 import { useProgress } from "./timeline.ts";
 import { Label, useColors } from "./ui-bits.tsx";
 
-const ICONS: Record<ProgressLine["kind"], string> = { think: "Brain", say: "MessageCircle", tool: "Wrench" };
+const ICONS: Record<ProgressLine["kind"], string> = { say: "MessageCircle", tool: "Wrench" };
 
-/** 在跑的会话最近三步：想了什么、说了什么、动了什么工具。 */
+/** 在跑的会话最近说的三句话，再加正在动的工具。 */
 export function Progress({ agent }: { agent: AgentData }) {
   const colors = useColors();
   const lines = useProgress(agent);
