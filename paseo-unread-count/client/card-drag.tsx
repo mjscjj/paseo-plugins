@@ -45,7 +45,7 @@ export function CardDragArea({
       if (!card) return;
       show.current({ card, x: x - boxes.current.root.x, y: y - boxes.current.root.y });
       const hit = boxes.current.columns.find(([, box]) => x >= box.x && x <= box.x + box.width)?.[0] ?? null;
-      setOver(hit === "running" || hit === card.column ? null : hit);
+      setOver(hit === card.column || (hit !== "review" && hit !== "done") ? null : hit);
     };
     return {
       start(card, x, y) {
@@ -134,7 +134,7 @@ export function useCardDrag(card: Card) {
       // 横着拖才算，竖着是滚动。
       onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) =>
         latest.current.drag !== null &&
-        latest.current.card.column !== "running" &&
+        (latest.current.card.column === "review" || latest.current.card.column === "done") &&
         Math.abs(dx) > 8 &&
         Math.abs(dx) > Math.abs(dy),
       onPanResponderTerminationRequest: () => false,

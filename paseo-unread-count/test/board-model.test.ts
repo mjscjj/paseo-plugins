@@ -26,7 +26,7 @@ const shell = { id: "r1", provider: "claude", name: "Bash", kind: "tool", detail
 function agent(id: string, patch: Partial<AgentData> = {}): AgentData {
   return {
     id, hostId: "h1", title: id, status: "idle", provider: "claude", model: "m", modeId: null, thinkingOptionId: null,
-    workspaceId: "w", createdAt: T0, updatedAt: T0, lastUserMessageAt: T0, requiresAttention: false, attentionReason: null,
+    workspaceId: "w", createdAt: T0, updatedAt: T0, lastUserMessageAt: T0, archivedAt: null, requiresAttention: false, attentionReason: null,
     attentionTimestamp: null, lastError: null, pendingPermissions: [], metadata: {}, usage: null, parentKey: null, ...patch,
   };
 }
@@ -202,6 +202,12 @@ test("在跑的过程：最近说的三句话，再加之后的工具，只看�
   assert.deepEqual(progressLines([say("一"), tool(sh), tool(sh, "running")], true), [s("一"), { kind: "tool", text: "正在运行 npm test" }]);
   assert.deepEqual(progressLines([tool(sh), tool({ type: "unknown" })], true), [{ kind: "tool", text: "运行了 1+ 个命令，用了 1+ 次其他工具" }]);
   assert.deepEqual(progressLines([tool(sh), say("完")], false), [s("完")]);
+});
+
+test("已归档：不管原来什么状态，按归档时间排", () => {
+  assert.equal(columnOf(agent("a", { ...unseen, archivedAt: T1 })), "archived");
+  const board = toBoard(buildCards([agent("a", { archivedAt: T0, lastUserMessageAt: T1 }), agent("b", { archivedAt: T1 })], NOW));
+  assert.deepEqual(board.archived.map((card) => card.agent.id), ["b", "a"]);
 });
 
 test("颜色：够用时不重样，加了新名字旧的基本不变", () => {

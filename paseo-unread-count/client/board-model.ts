@@ -3,8 +3,8 @@ import type { AgentPermissionRequest, TimelineItem } from "./paseo-types.ts";
 
 /** 看板的全部判断都在这里，不碰界面，方便测。 */
 
-export type ColumnId = "running" | "review" | "done";
-export const COLUMN_IDS: readonly ColumnId[] = ["running", "review", "done"];
+export type ColumnId = "running" | "review" | "done" | "archived";
+export const COLUMN_IDS: readonly ColumnId[] = ["running", "review", "done", "archived"];
 
 /** Paseo 会话里看板用到的字段。 */
 export interface AgentData {
@@ -20,6 +20,7 @@ export interface AgentData {
   createdAt: string;
   updatedAt: string;
   lastUserMessageAt: string | null;
+  archivedAt: string | null;
   requiresAttention: boolean;
   attentionReason: "finished" | "error" | "permission" | null;
   attentionTimestamp: string | null;
@@ -104,6 +105,7 @@ export function buildCards(agents: readonly AgentData[], now: number, showChildr
 
 function toCard(agent: AgentData, children: readonly AgentData[], parent: AgentData | null, now: number): Card {
   const key = keyOf(agent);
+  if (agent.archivedAt) return { key, agent, children, parent, column: "archived", alert: null };
   const active = isActive(agent) || children.some(isActive);
   const asking = [agent, ...children].find((owner) => owner.pendingPermissions.length > 0);
   const retry = active ? null : retryText(agent, now);
@@ -141,10 +143,10 @@ export function contextPercent(agent: AgentData): number | null {
 
 /** 新的一天在前；同一天里有事的在前，再看发话时间。不看 updatedAt，点开看一眼它就会变。 */
 export function toBoard(cards: readonly Card[]): Board {
-  const board: Record<ColumnId, Card[]> = { running: [], review: [], done: [] };
+  const board: Record<ColumnId, Card[]> = { running: [], review: [], done: [], archived: [] };
   for (const card of cards) board[card.column].push(card);
   for (const id of COLUMN_IDS) {
-    board[id].sort((a, b) => dayOf(b) - dayOf(a) || alertRank(a) - alertRank(b) || startedMs(b) - startedMs(a));
+    board[id].sort((a, b) => dayOf(b) - dayOf(a) || alertRank(a) - alertRank(b) || sortMs(b) - sortMs(a));
   }
   return board;
 }
@@ -212,13 +214,14 @@ function alertRank(card: Card): number {
   return card.alert ? ALERT_KINDS.indexOf(card.alert.kind) : ALERT_KINDS.length;
 }
 
-function startedMs(card: Card): number {
-  return millis(startedAt(card.agent));
+/** 排序、按天分用的时间：最后发话；归档了的看什么时候归档。 */
+function sortMs(card: Card): number {
+  return millis(card.agent.archivedAt ?? startedAt(card.agent));
 }
 
-/** 最后发话那天的零点，按看的人所在的时区。 */
+/** 那天的零点，按看的人所在的时区。 */
 function dayOf(card: Card): number {
-  return new Date(startedMs(card)).setHours(0, 0, 0, 0);
+  return new Date(sortMs(card)).setHours(0, 0, 0, 0);
 }
 
 function startedAt(agent: AgentData): string {

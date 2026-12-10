@@ -1,6 +1,7 @@
 import { type useHosts, useWorkspaces } from "@getpaseo/plugin/client";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { type StoreSnapshot, useAgentStore } from "./agent-store.ts";
+import { type Archived, readArchived, type StoreSnapshot, useAgentStore } from "./agent-store.ts";
 import { type AgentData, agentKey, buildCards, type Card, type CardPlace } from "./board-model.ts";
 
 /** 还在的会话和它们的卡片（没筛选过）。侧边栏和看板页共用。 */
@@ -17,6 +18,20 @@ export function useBoard(places: ReadonlyMap<string, CardPlace>, now: number, sh
   );
   const cards = useMemo(() => buildCards(agents, now, showChildren), [agents, now, showChildren]);
   return { agents, cards, hostStates };
+}
+
+const NONE: Archived = { agents: [], places: new Map() };
+
+/** 归档了的会话，展开那一列才读；在用的会话多了或少了就重读。 */
+export function useArchived(hosts: ReturnType<typeof useHosts>, active: number, enabled: boolean): { archived: Archived; loading: boolean } {
+  const online = hosts.filter((host) => host.status === "online").map((host) => host.serverId);
+  const { data, isLoading } = useQuery({
+    queryKey: ["archived", online, active],
+    queryFn: () => readArchived(online),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+  return { archived: (enabled && data) || NONE, loading: isLoading };
 }
 
 /**

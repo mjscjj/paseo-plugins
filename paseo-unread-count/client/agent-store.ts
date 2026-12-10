@@ -120,6 +120,7 @@ function toAgentData(hostId: string, agent: PaseoAgent): AgentData {
     createdAt: agent.createdAt,
     updatedAt: agent.updatedAt,
     lastUserMessageAt: agent.lastUserMessageAt,
+    archivedAt: agent.archivedAt ?? null,
     requiresAttention: agent.requiresAttention ?? false,
     attentionReason: agent.attentionReason ?? null,
     attentionTimestamp: agent.attentionTimestamp ?? null,
@@ -190,6 +191,36 @@ export async function putBack(agent: AgentData, on: boolean) {
     patchMark(agent, before);
     throw error;
   }
+}
+
+export interface Archived {
+  agents: AgentData[];
+  /** 会话 key → 项目名和工作区名。工作区可能也归档了，名字要从这里拿。 */
+  places: Map<string, { project: string; workspace: string }>;
+}
+
+/** 每台机器最近归档的会话。 */
+export async function readArchived(hostIds: readonly string[]): Promise<Archived> {
+  const pages = await Promise.allSettled(
+    hostIds.map(async (hostId) => {
+      const page = await getPaseoClient(hostId).agents.list({
+        filter: { includeArchived: true },
+        sort: [{ key: "updated_at", direction: "desc" }],
+        page: { limit: 100 },
+      });
+      return page.entries.filter(({ agent }) => agent.archivedAt && !agent.background).map((entry) => ({ hostId, ...entry }));
+    }),
+  );
+  const entries = pages.flatMap((page) => (page.status === "fulfilled" ? page.value : []));
+  return {
+    agents: entries.map(({ hostId, agent }) => toAgentData(hostId, agent)),
+    places: new Map(
+      entries.map(({ hostId, agent, project }) => [
+        agentKey(hostId, agent.id),
+        { project: project.projectName, workspace: project.workspaceName ?? "" },
+      ]),
+    ),
+  };
 }
 
 /** 归档会话，子会话由 Paseo 一起归档，在跑的会停下。 */

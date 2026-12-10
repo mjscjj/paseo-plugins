@@ -119,7 +119,7 @@ function Tab({ agent, selected, onPress, onArchive }: { agent: AgentData; select
       <Label lines={1} color={selected ? "foreground" : "foregroundMuted"} style={{ flexShrink: 1 }}>
         {titleOf(agent)}
       </Label>
-      <TinyButton icon="Archive" hint="归档" onPress={onArchive} />
+      {agent.archivedAt ? null : <TinyButton icon="Archive" hint="归档" onPress={onArchive} />}
     </Pressable>
   );
 }

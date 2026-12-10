@@ -63,7 +63,7 @@ export const CardView = memo(function CardView({
     >
       <Pressable
         onPress={open}
-        onLongPress={onHold && card.column !== "running" ? () => onHold(card) : undefined}
+        onLongPress={onHold && (card.column === "review" || card.column === "done") ? () => onHold(card) : undefined}
         style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 12 }}
       >
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
@@ -74,8 +74,12 @@ export const CardView = memo(function CardView({
               ))}
               {titleOf(agent)}
             </Label>
-            <TinyButton icon="Pencil" hint="改名字" onPress={() => onRename(agent)} />
-            <TinyButton icon="Archive" hint="归档" onPress={() => onArchive(agent)} />
+            {agent.archivedAt ? null : (
+              <>
+                <TinyButton icon="Pencil" hint="改名字" onPress={() => onRename(agent)} />
+                <TinyButton icon="Archive" hint="归档" onPress={() => onArchive(agent)} />
+              </>
+            )}
           </View>
           {alert ? (
             <Label color={ALERT_COLORS[alert.kind]} lines={1}>

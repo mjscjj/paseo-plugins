@@ -6,7 +6,7 @@ import { Label, useColors } from "./ui-bits.tsx";
 
 const HANDLE = 12;
 
-/** 并排的三列，拖分隔线调宽窄；收起的列只剩一条竖条，点一下恢复。 */
+/** 并排的几列，拖分隔线调宽窄；收起的列只剩一条竖条，点一下恢复。 */
 export function Columns({
   widths,
   onChange,
@@ -18,7 +18,7 @@ export function Columns({
   /** 各列的相对宽度，0 是收起。 */
   widths: readonly number[];
   onChange(widths: number[]): void;
-  strip(id: ColumnId): { icon: string; title: string; count: number };
+  strip(id: ColumnId): { icon: string; title: string; count: number | null };
   columns: RefObject<Partial<Record<ColumnId, View | null>>>;
   /** 正把卡片拖到哪一列上面。 */
   over: ColumnId | null;
@@ -121,7 +121,7 @@ function Handle(props: {
   );
 }
 
-function Strip({ icon, title, count, onPress }: { icon: string; title: string; count: number; onPress(): void }) {
+function Strip({ icon, title, count, onPress }: { icon: string; title: string; count: number | null; onPress(): void }) {
   const colors = useColors();
   return (
     <Pressable

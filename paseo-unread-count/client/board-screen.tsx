@@ -8,6 +8,7 @@ import {
   ALERT_LABELS,
   alertsOf,
   agentKey,
+  buildCards,
   type AgentData,
   type Board,
   type Card,
@@ -34,7 +35,7 @@ import { Filters, type Option } from "./filters.tsx";
 import { RenameDialog } from "./rename.tsx";
 import { type Tag, tagger } from "./tags.tsx";
 import { Button, ColorsProvider, Dialog, Label, useColors, useNow } from "./ui-bits.tsx";
-import { useBoard, usePlaces } from "./use-board.ts";
+import { useArchived, useBoard, usePlaces } from "./use-board.ts";
 import { useView } from "./view-settings.ts";
 
 export const BOARD_SCREEN_ID = "unread-overview";
@@ -42,6 +43,7 @@ const COLUMNS: Record<ColumnId, { title: string; icon: string; empty: string }> 
   running: { title: "正在执行", icon: "LoaderCircle", empty: "没有在跑的" },
   review: { title: "等我验收", icon: "Eye", empty: "都看过了" },
   done: { title: "已完成", icon: "CircleCheck", empty: "看过的会到这里" },
+  archived: { title: "已归档", icon: "Archive", empty: "没有归档的" },
 };
 const PAGE = 30;
 const NO_PLACE: CardPlace = { project: "", workspace: "", host: "" };
@@ -63,6 +65,13 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const now = useNow();
   const [view, setView] = useView();
   const { agents, cards, hostStates } = useBoard(places, now, view.showChildren);
+  const [tab, setTab] = useState<ColumnId>("running");
+  const { archived, loading: loadingArchived } = useArchived(hosts, agents.length, compact ? tab === "archived" : view.widths[3]! > 0);
+  const archivedCards = useMemo(() => {
+    // 刚被放回来的，归档列表还没来得及重读。
+    const active = new Set(agents.map(keyOf));
+    return buildCards(archived.agents.filter((item) => !active.has(keyOf(item))), now, view.showChildren);
+  }, [archived, agents, now, view.showChildren]);
 
   const [filter, setFilterState] = useState(savedFilter);
   const setFilter = (next: Filter) => {
@@ -70,12 +79,16 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
     setFilterState(next);
   };
   const placeOf = useCallback(
-    (agent: AgentData) => places.get(agentKey(agent.hostId, agent.workspaceId ?? "")) ?? NO_PLACE,
-    [places],
+    (agent: AgentData): CardPlace => {
+      const names = archived.places.get(keyOf(agent));
+      if (names) return { ...names, host: hosts.find((host) => host.serverId === agent.hostId)?.label ?? agent.hostId };
+      return places.get(agentKey(agent.hostId, agent.workspaceId ?? "")) ?? NO_PLACE;
+    },
+    [places, archived, hosts],
   );
   const board = useMemo(
-    () => toBoard(cards.filter((card) => matches(card, placeOf(card.agent), filter))),
-    [cards, placeOf, filter],
+    () => toBoard([...cards, ...archivedCards].filter((card) => matches(card, placeOf(card.agent), filter))),
+    [cards, archivedCards, placeOf, filter],
   );
   const showHost = hosts.length > 1;
   const highlight = view.highlight.filter((kind) => kind !== "host" || showHost);
@@ -92,8 +105,9 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
     },
     [selected],
   );
-  const agent = agents.find((item) => keyOf(item) === selected) ?? null;
-  const card = agent && (cards.find((item) => item.agent === agent || item.children.includes(agent)) ?? null);
+  const isSelected = (item: AgentData) => keyOf(item) === selected;
+  const agent = agents.find(isSelected) ?? archived.agents.find(isSelected) ?? null;
+  const card = agent && ([...cards, ...archivedCards].find((item) => item.agent === agent || item.children.includes(agent)) ?? null);
   // 离开了浮层、或者拖进已完成，Paseo 的未看标记却还在的。
   const unseen = agents.filter(
     (item) => toSee.includes(keyOf(item)) && keyOf(item) !== selected && item.requiresAttention && !isActive(item),
@@ -152,8 +166,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const loading = hosts.some(
     (host) => host.status === "online" && (hostStates[host.serverId]?.status ?? "loading") === "loading",
   );
-  const [tab, setTab] = useState<ColumnId>("running");
-  const shared = { placeOf, tagsOf, highlight, now, grouped: view.grouped, showHost, onRename: setRenaming, onArchive, selectedKey: card?.key ?? null, loading, searching: filter.text.trim() !== "", onOpen: select };
+  const shared = { placeOf, tagsOf, highlight, now, grouped: view.grouped, showHost, onRename: setRenaming, onArchive, selectedKey: card?.key ?? null, loading: loading || loadingArchived, searching: filter.text.trim() !== "", onOpen: select };
 
   const drawer = agent ? (
     <ChatDrawer
@@ -202,7 +215,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
               <Columns
                 widths={view.widths}
                 onChange={(widths) => setView({ widths })}
-                strip={(id) => ({ icon: COLUMNS[id].icon, title: COLUMNS[id].title, count: board[id].length })}
+                strip={(id) => ({ icon: COLUMNS[id].icon, title: COLUMNS[id].title, count: id === "archived" ? null : board[id].length })}
                 columns={columns}
                 over={over}
               >
@@ -266,7 +279,7 @@ function MarkSeen({ agent }: { agent: AgentData }) {
 
 /** 跟原窗口的标签栏一样，列出同一个工作区的会话；子会话只列当前这张卡名下的，免得一长串。 */
 function tabsFor(agents: readonly AgentData[], current: AgentData, card: Card | null): AgentData[] {
-  return agents
+  return (current.archivedAt ? [...agents, current] : agents)
     .filter((agent) => {
       if (agent === current || agent === card?.agent || card?.children.includes(agent)) return true;
       return agent.parentKey === null && agent.hostId === current.hostId && agent.workspaceId === current.workspaceId;
@@ -467,7 +480,7 @@ function Tabs({ board, current, onPick }: { board: Board; current: ColumnId; onP
             }}
           >
             <Label size={13} weight={selected ? "600" : "400"} color={selected ? "foreground" : "foregroundMuted"}>
-              {`${COLUMNS[id].title} ${board[id].length}`}
+              {id === "archived" ? COLUMNS[id].title : `${COLUMNS[id].title} ${board[id].length}`}
             </Label>
           </Pressable>
         );
