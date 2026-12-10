@@ -1,3 +1,4 @@
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { type AgentData, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
@@ -102,9 +103,12 @@ export const CardView = memo(function CardView({
                 </Label>
               ) : null}
               {time ? (
-                <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>
-                  {time}
-                </Label>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
+                  <Icon name="Clock" size={11} color={colors.foregroundMuted} />
+                  <Label size={11} color="foregroundMuted" lines={1}>
+                    {time}
+                  </Label>
+                </View>
               ) : null}
             </View>
           ) : null}
