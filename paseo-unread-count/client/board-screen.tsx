@@ -15,6 +15,7 @@ import {
   COLUMN_IDS,
   type ColumnId,
   type Filter,
+  type PlaceKind,
   groupCards,
   groupDays,
   isActive,
@@ -29,6 +30,8 @@ import { CardDragArea } from "./card-drag.tsx";
 import { ChatDrawer } from "./chat-drawer.tsx";
 import { Columns } from "./columns.tsx";
 import { Filters, type Option } from "./filters.tsx";
+import { RenameDialog } from "./rename.tsx";
+import { type Tag, tagger } from "./tags.tsx";
 import { Button, ColorsProvider, Label, useColors, useNow } from "./ui-bits.tsx";
 import { useBoard, usePlaces } from "./use-board.ts";
 import { useView } from "./view-settings.ts";
@@ -73,6 +76,9 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
     () => toBoard(cards.filter((card) => matches(card, placeOf(card.agent), filter))),
     [cards, placeOf, filter],
   );
+  const showHost = hosts.length > 1;
+  const highlight = view.highlight.filter((kind) => kind !== "host" || showHost);
+  const tagsOf = useMemo(() => tagger([...places.values()], highlight), [places, highlight.join()]);
   const projects = useMemo(() => toOptions(cards.map((card) => placeOf(card.agent).project)), [cards, placeOf]);
 
   // 选中哪个会话用页面内状态，不用 openScreen 的参数：每调一次 openScreen，App 就多叠一层看板页面。
@@ -95,6 +101,9 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   useEffect(() => {
     if (toSee.length > unseen.length) setToSee(unseen.map(keyOf));
   }, [toSee, unseen]);
+
+  const [renaming, setRenaming] = useState<AgentData | null>(null);
+  const onRename = useCallback((target: Card) => setRenaming(target.agent), []);
 
   const toast = useToast();
   const moveCard = (moving: Card, to: ColumnId) => {
@@ -123,7 +132,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
     (host) => host.status === "online" && (hostStates[host.serverId]?.status ?? "loading") === "loading",
   );
   const [tab, setTab] = useState<ColumnId>("running");
-  const shared = { placeOf, now, grouped: view.grouped, showHost: hosts.length > 1, selectedKey: card?.key ?? null, loading, searching: filter.text.trim() !== "", onOpen: select };
+  const shared = { placeOf, tagsOf, highlight, now, grouped: view.grouped, showHost, onRename, selectedKey: card?.key ?? null, loading, searching: filter.text.trim() !== "", onOpen: select };
 
   const drawer = agent ? (
     <ChatDrawer
@@ -180,6 +189,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
             </CardDragArea>
           )}
         </View>
+        {renaming ? <RenameDialog key={keyOf(renaming)} agent={renaming} onClose={() => setRenaming(null)} /> : null}
         {unseen.map((item) => (
           <MarkSeen key={keyOf(item)} agent={item} />
         ))}
@@ -288,6 +298,8 @@ function ColumnView({
   bare,
   onCollapse,
   placeOf,
+  tagsOf,
+  highlight,
   now,
   grouped,
   showHost,
@@ -295,6 +307,7 @@ function ColumnView({
   loading,
   searching,
   onOpen,
+  onRename,
   onHold,
 }: {
   id: ColumnId;
@@ -303,6 +316,8 @@ function ColumnView({
   bare?: boolean;
   onCollapse?: () => void;
   placeOf(agent: AgentData): CardPlace;
+  tagsOf(place: CardPlace): Tag[];
+  highlight: readonly PlaceKind[];
   now: number;
   grouped: boolean;
   showHost: boolean;
@@ -310,6 +325,7 @@ function ColumnView({
   loading: boolean;
   searching: boolean;
   onOpen(agentKey: string): void;
+  onRename(card: Card): void;
   onHold?: (card: Card) => void;
 }) {
   const colors = useColors();
@@ -320,9 +336,24 @@ function ColumnView({
   const folded = cards.length - shown.length;
   let room = limit;
   const { title, icon, empty } = COLUMNS[id];
-  const cardView = (card: Card, where: string) => (
-    <CardView key={card.key} card={card} where={where} selected={card.key === selectedKey} now={now} onOpen={onOpen} onHold={onHold} />
-  );
+  const plain = (["project", "workspace", "host"] as const).filter((kind) => !highlight.includes(kind) && (kind !== "host" || showHost));
+  const cardView = (card: Card) => {
+    const place = placeOf(card.agent);
+    return (
+      <CardView
+        key={card.key}
+        card={card}
+        place={place}
+        tagsOf={tagsOf}
+        where={grouped ? "" : plain.map((kind) => place[kind]).filter(Boolean).join(" · ")}
+        selected={card.key === selectedKey}
+        now={now}
+        onOpen={onOpen}
+        onRename={onRename}
+        onHold={onHold}
+      />
+    );
+  };
   return (
     <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} testID={`board-column-${id}`}>
       {bare ? null : (
@@ -360,13 +391,10 @@ function ColumnView({
                           {group.where}
                         </Label>
                       </View>
-                      {group.cards.map((card) => cardView(card, ""))}
+                      {group.cards.map(cardView)}
                     </View>
                   ))
-                : visible.map((card) => {
-                    const { project, workspace, host } = placeOf(card.agent);
-                    return cardView(card, [project, workspace, showHost ? host : ""].filter(Boolean).join(" · "));
-                  })}
+                : visible.map(cardView)}
             </View>
           );
         })}

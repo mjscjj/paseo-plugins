@@ -1,9 +1,13 @@
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { type Alert, ALERT_LABELS, type Card, contextPercent, timeText, titleOf } from "./board-model.ts";
+import { type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, timeText, titleOf } from "./board-model.ts";
 import { useCardDrag } from "./card-drag.tsx";
 import { ContextRing } from "./context-ring.tsx";
-import { Button, type Colors, Label, useColors } from "./ui-bits.tsx";
+import { Progress } from "./progress.tsx";
+import { type Tag, TagText } from "./tags.tsx";
+import { useEndedAt } from "./timeline.ts";
+import { type Colors, Label, useColors } from "./ui-bits.tsx";
 
 export const ALERT_COLORS: Record<Alert["kind"], keyof Colors> = {
   ask: "statusWarning",
@@ -11,21 +15,28 @@ export const ALERT_COLORS: Record<Alert["kind"], keyof Colors> = {
   retry: "statusWarning",
 };
 
-/** 一张卡：标题、一行状态、上下文用量、聊天按钮。要批准、出错、等待重试的多一行醒目的说明。 */
+/** 一张卡：名字、在哪、跑了多久、上下文用量；点哪里都是打开聊天。要批准、出错、等待重试的多一行醒目的说明；在跑的多三行过程。 */
 export const CardView = memo(function CardView({
   card,
+  place,
+  tagsOf,
   where,
   selected,
   now,
   onOpen,
+  onRename,
   onHold,
 }: {
   card: Card;
-  /** 在哪个项目、工作区；分了组就不用再写。 */
+  place: CardPlace;
+  /** 名字前面突出显示哪几样。 */
+  tagsOf(place: CardPlace): Tag[];
+  /** 没突出显示的写在名字下面；分了组就不用再写。 */
   where: string;
   selected: boolean;
   now: number;
   onOpen(agentKey: string): void;
+  onRename(card: Card): void;
   /** 手机上没法拖，长按代替。 */
   onHold?: (card: Card) => void;
 }) {
@@ -36,16 +47,13 @@ export const CardView = memo(function CardView({
   const open = () => {
     if (!drag.wasDragged()) onOpen(alert?.agentKey ?? card.key);
   };
-  const time = timeText(card, now);
+  const time = timeText(card, now, useEndedAt(agent));
+  const working = [agent, ...card.children].find(isActive);
   return (
     <View
       {...drag.handlers}
       testID={`board-card-${agent.id}`}
       style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 2,
-        paddingRight: 6,
         borderRadius: 10,
         borderWidth: 1,
         borderColor: selected ? colors.accent : alert ? colors[ALERT_COLORS[alert.kind]] : colors.border,
@@ -55,37 +63,54 @@ export const CardView = memo(function CardView({
       <Pressable
         onPress={open}
         onLongPress={onHold && card.column !== "running" ? () => onHold(card) : undefined}
-        style={{ flex: 1, minWidth: 0, gap: 3, paddingVertical: 10, paddingLeft: 12 }}>
-        <Label size={13} weight="600" lines={2}>
-          {titleOf(agent)}
-        </Label>
-        {alert ? (
-          <Label color={ALERT_COLORS[alert.kind]} lines={1}>
-            {`${ALERT_LABELS[alert.kind]}：${alert.text}`}
-          </Label>
-        ) : null}
-        {parent ? (
-          <Label size={11} color="foregroundMuted" lines={1}>
-            {`↳ 子 Agent，主会话：${titleOf(parent)}`}
-          </Label>
-        ) : null}
-        {where || time ? (
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {where ? (
-              <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
-                {where}
-              </Label>
-            ) : null}
-            {time ? (
-              <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>
-                {time}
-              </Label>
-            ) : null}
+        style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 12 }}
+      >
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 2 }}>
+            <Label size={13} weight="600" lines={2} style={{ flexShrink: 1 }}>
+              {tagsOf(place).map((tag, index) => (
+                <TagText key={index} tag={tag} />
+              ))}
+              {titleOf(agent)}
+            </Label>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="改名字"
+              hitSlop={6}
+              onPress={() => onRename(card)}
+              style={({ pressed }) => ({ padding: 4, opacity: pressed ? 1 : 0.6 })}
+            >
+              <Icon name="Pencil" size={11} color={colors.foregroundMuted} />
+            </Pressable>
           </View>
-        ) : null}
+          {alert ? (
+            <Label color={ALERT_COLORS[alert.kind]} lines={1}>
+              {`${ALERT_LABELS[alert.kind]}：${alert.text}`}
+            </Label>
+          ) : null}
+          {parent ? (
+            <Label size={11} color="foregroundMuted" lines={1}>
+              {`↳ 子 Agent，主会话：${titleOf(parent)}`}
+            </Label>
+          ) : null}
+          {where || time ? (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {where ? (
+                <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
+                  {where}
+                </Label>
+              ) : null}
+              {time ? (
+                <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>
+                  {time}
+                </Label>
+              ) : null}
+            </View>
+          ) : null}
+          {working ? <Progress agent={working} /> : null}
+        </View>
+        {percent === null ? null : <ContextRing percent={percent} />}
       </Pressable>
-      {percent === null ? null : <ContextRing percent={percent} />}
-      <Button tone="ghost" icon="MessageSquare" hint="打开聊天" onPress={open} />
     </View>
   );
 });

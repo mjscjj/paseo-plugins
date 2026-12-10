@@ -8,3 +8,6 @@ export type PaseoApi = ReturnType<typeof getPaseoClient>;
 export type AgentPage = Pick<Awaited<ReturnType<PaseoApi["agents"]["list"]>>, "entries" | "pageInfo">;
 export type PaseoAgent = AgentPage["entries"][number]["agent"];
 export type AgentPermissionRequest = PaseoAgent["pendingPermissions"][number];
+export type TimelineItem = Awaited<
+  ReturnType<ReturnType<PaseoApi["agents"]["ref"]>["timeline"]["refetch"]>
+>["entries"][number]["item"];

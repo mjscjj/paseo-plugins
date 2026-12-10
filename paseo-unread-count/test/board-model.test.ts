@@ -9,10 +9,13 @@ import {
   groupDays,
   isRecent,
   matches,
+  progressLines,
   sidebarLabel,
+  tagColors,
   timeText,
   toBoard,
 } from "../client/board-model.ts";
+import type { TimelineItem } from "../client/paseo-types.ts";
 import { CONTEXT_KEY, REVIEW_KEY } from "../shared/marks.ts";
 
 const T0 = "2026-12-10T08:00:00.000Z";
@@ -171,13 +174,42 @@ test("有事的排最上面，其余新的在前", () => {
   assert.equal(sidebarLabel([]), "看板");
 });
 
-test("时间", () => {
-  assert.equal(timeText(cardOf(agent("a", { status: "running" })), NOW), "跑了 2 小时");
-  assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: T1 })), NOW), "1 小时前");
-  assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: new Date(NOW - 5000).toISOString() })), NOW), "刚刚");
-  assert.equal(timeText(cardOf(agent("a")), NOW), "");
-  assert.equal(timeText(cardOf(agent("a", { status: "running" })), Date.parse(T0) + 59_000), "刚开始");
-  assert.equal(timeText(cardOf(agent("a", { status: "running" })), Date.parse(T0) + 3 * 86_400_000), "跑了 3 天");
+test("跑了多久：在跑的算到现在，跑完的算到最后一条记录", () => {
+  const running = agent("a", { status: "running" });
+  const at = (ms: number) => new Date(ms).toISOString();
+  assert.equal(timeText(cardOf(running), NOW, null), "跑了 2 小时");
+  assert.equal(timeText(cardOf(running), Date.parse(T0) + 59_000, null), "刚开始");
+  assert.equal(timeText(cardOf(running), Date.parse(T0) + 110 * 60_000, null), "跑了 1 小时 50 分");
+  assert.equal(timeText(cardOf(running), Date.parse(T0) + 3 * 86_400_000, null), "跑了 3 天");
+  assert.equal(timeText(cardOf(agent("a")), NOW, null), "");
+  assert.equal(timeText(cardOf(agent("a")), NOW, T1), "跑了 1 小时");
+  assert.equal(timeText(cardOf(agent("a")), NOW, at(Date.parse(T0) + 5000)), "跑了不到 1 分钟");
+  assert.equal(timeText(cardOf(agent("a", { lastUserMessageAt: null })), NOW, T1), "");
+  assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: T1 })), NOW, T1), "跑了 1 小时 · 1 小时前");
+  assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: at(NOW - 5000) })), NOW, null), "刚刚");
+  assert.equal(timeText(cardOf(agent("a", { pendingPermissions: [shell] })), NOW, T1), "跑了 1 小时");
+});
+
+test("在跑的过程：最近三步，连着的工具并成一步，只看这一轮", () => {
+  const say = (text: string) => ({ type: "assistant_message", text }) as const;
+  const think = (text: string) => ({ type: "reasoning", text }) as const;
+  const tool = (detail: object, status = "completed", name = "Bash") => ({ type: "tool_call", callId: "c", name, status, error: null, detail }) as unknown as TimelineItem;
+  const sh = { type: "shell", command: "npm test\nls" };
+  assert.deepEqual(progressLines([say("上一轮"), { type: "user_message", text: "再来" }, think("想\n一下"), say("**先**看代码"), tool(sh), tool({ type: "plain_text" }, "completed", "task_notification"), tool(sh), tool({ type: "read", filePath: "a" }), say("看完了")], true), [
+    { kind: "say", text: "先看代码" },
+    { kind: "tool", text: "运行了 2 个命令，读了 1 个文件" },
+    { kind: "say", text: "看完了" },
+  ]);
+  assert.deepEqual(progressLines([tool(sh), tool(sh, "running")], true), [{ kind: "tool", text: "正在运行 npm test" }]);
+  assert.deepEqual(progressLines([tool(sh), tool({ type: "unknown" })], true), [{ kind: "tool", text: "运行了 1+ 个命令，用了 1+ 次其他工具" }]);
+  assert.deepEqual(progressLines([{ type: "user_message", text: "开始" }], false), []);
+});
+
+test("颜色：够用时不重样，加了新名字旧的基本不变", () => {
+  const names = ["dev1", "dev2", "dev3", "dev4", "mac1", "mac2", "150"];
+  const colors = tagColors([...names, "dev1"], 10);
+  assert.equal(new Set(colors.values()).size, names.length);
+  assert.equal(tagColors(Array.from({ length: 25 }, (_, i) => `w${i}`), 10).size, 25);
 });
 
 test("最近 3 天动过的才算新，子会话动过也算", () => {

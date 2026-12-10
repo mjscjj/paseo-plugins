@@ -1,5 +1,5 @@
 import { CONTEXT_KEY, REVIEW_KEY } from "../shared/marks.ts";
-import type { AgentPermissionRequest } from "./paseo-types.ts";
+import type { AgentPermissionRequest, TimelineItem } from "./paseo-types.ts";
 
 /** 看板的全部判断都在这里，不碰界面，方便测。 */
 
@@ -236,18 +236,74 @@ function retryText(agent: AgentData, now: number): string | null {
 }
 
 function askText(request: AgentPermissionRequest): string {
-  const detail = request.detail as Record<string, unknown> | undefined;
-  for (const key of ["command", "filePath", "url", "query"]) {
-    const value = detail?.[key];
-    if (typeof value === "string" && value.trim()) return firstLine(value);
-  }
+  const detail = detailText(request.detail);
+  if (detail) return detail;
   const questions = (request.input as { questions?: { question?: unknown }[] } | undefined)?.questions;
   const question = questions?.[0]?.question;
   return firstLine(typeof question === "string" ? question : (request.title ?? request.description ?? request.name));
 }
 
+/** 工具这次在动什么：命令、文件、网址或搜索词。 */
+function detailText(detail: object | undefined): string {
+  for (const key of ["command", "filePath", "url", "query"]) {
+    const value = (detail as Record<string, unknown> | undefined)?.[key];
+    if (typeof value === "string" && value.trim()) return firstLine(value);
+  }
+  return "";
+}
+
 function firstLine(text: string | null): string {
   return text?.trim().split("\n")[0] ?? "";
+}
+
+// ── 在跑的过程 ──────────────────────────────────────
+
+export interface ProgressLine {
+  kind: "think" | "say" | "tool";
+  text: string;
+}
+
+const TOOL_TEXT: Record<string, (count: string) => string> = {
+  shell: (count) => `运行了 ${count} 个命令`,
+  read: (count) => `读了 ${count} 个文件`,
+  edit: (count) => `改了 ${count} 处文件`,
+  search: (count) => `搜了 ${count} 次`,
+  other: (count) => `用了 ${count} 次其他工具`,
+};
+
+/** 这一轮最近三步，连着的工具并成一步。truncated：前面还有没读进来的。 */
+export function progressLines(items: readonly TimelineItem[], truncated: boolean): ProgressLine[] {
+  type Tool = Extract<TimelineItem, { type: "tool_call" }>;
+  const steps: (ProgressLine | Tool[])[] = [];
+  for (const item of items) {
+    const last = steps.at(-1);
+    if (item.type === "user_message") {
+      steps.length = 0;
+      truncated = false;
+    } else if (item.type === "tool_call" && item.name !== "task_notification") {
+      if (Array.isArray(last)) last.push(item);
+      else steps.push([item]);
+    } else if (item.type === "reasoning" || item.type === "assistant_message") {
+      const text = item.text.replace(/[*`#]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
+      if (text) steps.push({ kind: item.type === "reasoning" ? "think" : "say", text });
+    }
+  }
+  const toLine = (step: ProgressLine | Tool[], index: number): ProgressLine =>
+    Array.isArray(step) ? { kind: "tool", text: toolsText(step, truncated && index === 0) } : step;
+  return steps.map(toLine).slice(-3);
+
+  function toolsText(tools: readonly Tool[], more: boolean): string {
+    const current = tools.at(-1)!;
+    if (current.status === "running") {
+      return `${current.detail.type === "shell" ? "正在运行" : `正在用 ${current.name}`} ${detailText(current.detail)}`.trim();
+    }
+    const counts = new Map<string, number>();
+    for (const { detail } of tools) {
+      const kind = detail.type === "write" ? "edit" : detail.type in TOOL_TEXT ? detail.type : "other";
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    return [...counts].map(([kind, count]) => TOOL_TEXT[kind]!(`${count}${more ? "+" : ""}`)).join("，");
+  }
 }
 
 // ── 筛选 ────────────────────────────────────────────
@@ -258,10 +314,22 @@ export interface Filter {
   project: string | null;
 }
 
-export interface CardPlace {
-  project: string;
-  workspace: string;
-  host: string;
+export type PlaceKind = "host" | "project" | "workspace";
+export const PLACE_KINDS: readonly PlaceKind[] = ["host", "project", "workspace"];
+export type CardPlace = Record<PlaceKind, string>;
+
+/** 每个名字用第几种颜色。同一个名字颜色基本不变，颜色够用时不重样。 */
+export function tagColors(names: readonly string[], size: number): Map<string, number> {
+  const colors = new Map<string, number>();
+  const used = new Set<number>();
+  for (const name of [...new Set(names)].sort()) {
+    let color = [...name].reduce((hash, char) => (hash * 31 + char.codePointAt(0)!) % 9973, 7) % size;
+    if (used.size === size) used.clear();
+    while (used.has(color)) color = (color + 1) % size;
+    used.add(color);
+    colors.set(name, color);
+  }
+  return colors;
 }
 
 export function matches(card: Card, place: CardPlace, filter: Filter): boolean {
@@ -296,25 +364,32 @@ export function dragColumns(pixels: readonly number[], index: number, dx: number
 
 // ── 文字 ────────────────────────────────────────────
 
-/** 卡片上的时间：在跑的写跑了多久；没看的写什么时候跑完（看过以后 Paseo 就不留这个时间了）。 */
-export function timeText(card: Card, now: number): string {
-  if (card.alert) return "";
-  if (card.column === "running") {
-    const working = [card.agent, ...card.children].filter(isActive).map((agent) => millis(startedAt(agent)));
+/**
+ * 卡片上的时间：从最后一次发话算，跑了多久；没看的再写什么时候跑完（看过以后 Paseo 就不留这个时间了）。
+ * endedAt 是会话最后一条记录的时间，在跑的用不着。
+ */
+export function timeText(card: Card, now: number, endedAt: string | null): string {
+  const working = [card.agent, ...card.children].filter(isActive).map((agent) => millis(startedAt(agent)));
+  if (working.length > 0) {
     const from = Math.min(...working);
     return now - from < 60_000 ? "刚开始" : `跑了 ${formatDuration(from, now)}`;
   }
-  const at = card.agent.attentionTimestamp;
-  if (!at) return "";
-  const passed = now - millis(at);
-  return passed < 60_000 ? "刚刚" : `${formatDuration(millis(at), now)}前`;
+  const { lastUserMessageAt: from, attentionTimestamp: at } = card.agent;
+  const parts: string[] = [];
+  if (from && endedAt) {
+    const short = millis(endedAt) - millis(from) < 60_000;
+    parts.push(short ? "跑了不到 1 分钟" : `跑了 ${formatDuration(millis(from), millis(endedAt))}`);
+  }
+  if (at && card.column === "review") parts.push(now - millis(at) < 60_000 ? "刚刚" : `${formatDuration(millis(at), now)}前`);
+  return parts.join(" · ");
 }
 
 function formatDuration(from: number, now: number): string {
   const minutes = Math.floor((now - from) / 60_000);
   if (minutes < 60) return `${minutes} 分钟`;
   const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours} 小时` : `${Math.floor(hours / 24)} 天`;
+  const rest = minutes % 60;
+  return hours < 24 ? `${hours} 小时${rest ? ` ${rest} 分` : ""}` : `${Math.floor(hours / 24)} 天`;
 }
 
 export const ALERT_LABELS: Record<Alert["kind"], string> = { ask: "等你批准", error: "出错", retry: "等待重试" };

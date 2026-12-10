@@ -1,8 +1,8 @@
-import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
+import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import type { Filter } from "./board-model.ts";
-import { Button, Label, useColors } from "./ui-bits.tsx";
+import { type Filter, PLACE_KINDS, type PlaceKind } from "./board-model.ts";
+import { Button, Dialog, Label, useColors } from "./ui-bits.tsx";
 import type { View as BoardView } from "./view-settings.ts";
 
 export interface Option {
@@ -65,6 +65,7 @@ export function Filters({
         <Picker title="机器" all="全部机器" icon="Server" value={filter.hostId} options={hosts} onChange={(hostId) => onChange({ ...filter, hostId })} />
       ) : null}
       <Toggle label="子 Agent" on={view.showChildren} onChange={(showChildren) => onView({ showChildren })} />
+      <Highlight value={view.highlight} showHost={hosts.length > 1} onChange={(highlight) => onView({ highlight })} />
       <Toggle label="按工作区分组" on={view.grouped} onChange={(grouped) => onView({ grouped })} />
     </View>
   );
@@ -97,6 +98,49 @@ function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange(
   );
 }
 
+const PLACE_NAMES: Record<PlaceKind, string> = { host: "机器", project: "项目", workspace: "工作区" };
+
+/** 选哪几样用颜色突出，放在名字前面。 */
+function Highlight({ value, showHost, onChange }: { value: readonly PlaceKind[]; showHost: boolean; onChange(value: PlaceKind[]): void }) {
+  const [open, setOpen] = useState(false);
+  const toggle = (kind: PlaceKind) => onChange(PLACE_KINDS.filter((item) => value.includes(item) !== (item === kind)));
+  return (
+    <>
+      <Button icon="Palette" label="突出显示" onPress={() => setOpen(true)} />
+      <Dialog title="名字前面用颜色突出" open={open} onOpenChange={setOpen} style={{ padding: 8, gap: 2 }}>
+        {PLACE_KINDS.filter((kind) => kind !== "host" || showHost).map((kind) => (
+          <OptionRow key={kind} label={PLACE_NAMES[kind]} selected={value.includes(kind)} onPress={() => toggle(kind)} />
+        ))}
+      </Dialog>
+    </>
+  );
+}
+
+function OptionRow({ label, selected, onPress }: { label: string; selected: boolean; onPress(): void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        minHeight: 40,
+        paddingHorizontal: 12,
+        borderRadius: 8,
+        backgroundColor: pressed || selected ? colors.surface2 : "transparent",
+      })}
+    >
+      <Label size={14} lines={1} style={{ flex: 1 }}>
+        {label}
+      </Label>
+      {selected ? <Icon name="Check" size={16} color={colors.accent} /> : null}
+    </Pressable>
+  );
+}
+
 function Picker({
   title,
   all,
@@ -122,32 +166,11 @@ function Picker({
   return (
     <>
       <Button icon={icon} label={current?.label ?? value ?? all} onPress={() => setOpen(true)} style={{ maxWidth: 170, ...(value ? { borderColor: colors.accent } : null) }} />
-      <Modal title={`按${title}筛选`} open={open} onOpenChange={setOpen}>
-        <Modal.Content contentContainerStyle={{ padding: 8, gap: 2 }}>
-          {[{ value: null, label: all }, ...options].map((option) => (
-            <Pressable
-              key={option.value ?? ""}
-              accessibilityRole="button"
-              accessibilityState={{ selected: option.value === value }}
-              onPress={() => pick(option.value)}
-              style={({ pressed }) => ({
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 8,
-                minHeight: 40,
-                paddingHorizontal: 12,
-                borderRadius: 8,
-                backgroundColor: pressed || option.value === value ? colors.surface2 : "transparent",
-              })}
-            >
-              <Label size={14} lines={1} style={{ flex: 1 }}>
-                {option.label}
-              </Label>
-              {option.value === value ? <Icon name="Check" size={16} color={colors.accent} /> : null}
-            </Pressable>
-          ))}
-        </Modal.Content>
-      </Modal>
+      <Dialog title={`按${title}筛选`} open={open} onOpenChange={setOpen} style={{ padding: 8, gap: 2 }}>
+        {[{ value: null, label: all }, ...options].map((option) => (
+          <OptionRow key={option.value ?? ""} label={option.label} selected={option.value === value} onPress={() => pick(option.value)} />
+        ))}
+      </Dialog>
     </>
   );
 }

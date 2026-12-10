@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, type StyleProp, Text, type TextStyle, type ViewStyle } from "react-native";
 
@@ -91,6 +91,24 @@ export function Button({
         </Text>
       ) : null}
     </Pressable>
+  );
+}
+
+/** 弹窗。手机上 Paseo 把弹窗内容挂到别处，外面的颜色传不进去，所以在里面再给一次。 */
+export function Dialog({ title, open, onOpenChange, style, children }: {
+  title: string;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const colors = useColors();
+  return (
+    <Modal title={title} open={open} onOpenChange={onOpenChange}>
+      <Modal.Content contentContainerStyle={style}>
+        <ColorsProvider value={colors}>{children}</ColorsProvider>
+      </Modal.Content>
+    </Modal>
   );
 }
 

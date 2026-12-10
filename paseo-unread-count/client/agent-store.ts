@@ -192,6 +192,24 @@ export async function putBack(agent: AgentData, on: boolean) {
   }
 }
 
+/**
+ * 插件接口不能改会话名字，所以在会话那台机器上开个临时终端，跑一下 Paseo 自己的改名命令，跑完终端自己就关。
+ * 等到新名字传回来才算改好。
+ */
+export async function renameAgent(agent: AgentData, name: string) {
+  const renamed = () => findAgent(agentKey(agent.hostId, agent.id))?.title === name;
+  if (renamed()) return;
+  if (!agent.workspaceId) throw new Error("这个会话没有工作区");
+  await getPaseoClient(agent.hostId).terminals.create({
+    workspaceId: agent.workspaceId,
+    name: "改名字",
+    command: "paseo",
+    args: ["agent", "update", agent.id, `--name=${name}`],
+  });
+  for (let i = 0; i < 100 && !renamed(); i++) await new Promise<void>((resolve) => setTimeout(resolve, 100));
+  if (!renamed()) throw new Error("没改成：那台机器没有回应");
+}
+
 function patchMark(agent: AgentData, mark: unknown) {
   const agents = hosts.get(agent.hostId)?.agents;
   const current = agents?.get(agent.id);
