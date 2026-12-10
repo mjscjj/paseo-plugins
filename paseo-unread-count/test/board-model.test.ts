@@ -197,7 +197,7 @@ test("在跑的过程：最近说的三句话，再加之后的工具，只看�
   const sh = { type: "shell", command: "npm test\nls" };
   const s = (text: string) => ({ kind: "say", text });
   const note = tool({ type: "plain_text" }, "completed", "task_notification");
-  const turn = [say("上一轮"), { type: "user_message", text: "再来" } as const, say("一"), think("想一下"), say("**二**\n行"), tool(sh), say("三"), say("四"), tool(sh), note, tool(sh), tool({ type: "read", filePath: "a" })];
+  const turn = [say("上一轮"), { type: "user_message", text: "再来" } as const, say("一"), think("想一下"), say("**二**\n行"), tool(sh), say("三"), say("![Image](file:///a.png)"), say("四"), tool(sh), note, tool(sh), tool({ type: "read", filePath: "a" })];
   assert.deepEqual(progressLines(turn, true), [s("二 行"), s("三"), s("四"), { kind: "tool", text: "运行了 2 个命令，读了 1 个文件" }]);
   assert.deepEqual(progressLines([say("一"), tool(sh), tool(sh, "running")], true), [s("一"), { kind: "tool", text: "正在运行 npm test" }]);
   assert.deepEqual(progressLines([tool(sh), tool({ type: "unknown" })], true), [{ kind: "tool", text: "运行了 1+ 个命令，用了 1+ 次其他工具" }]);

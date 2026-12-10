@@ -286,7 +286,7 @@ export function progressLines(items: readonly TimelineItem[], truncated: boolean
     } else if (item.type === "tool_call" && item.name !== "task_notification") {
       tools.push(item);
     } else if (item.type === "assistant_message") {
-      const text = item.text.replace(/[*`#]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
+      const text = item.text.replace(/!\[[^\]]*\]\([^)]*\)|[*`#]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
       if (!text) continue;
       said.push(text);
       tools = [];
