@@ -2,30 +2,30 @@ import {
   type PluginSidebarItemProps,
   type PluginWorkspaceRowBadgeItemProps,
   useAgents,
+  useHosts,
 } from "@getpaseo/plugin/client";
 import { SidebarRow, WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
-import { useUnreadCounts } from "./hooks.ts";
-import { agentUnreadKind, formatSidebarLabel } from "./rules.ts";
+import { useBoard, usePlaces } from "./use-board.ts";
+import { BOARD_SCREEN_ID } from "./board-screen.tsx";
+import { sidebarLabel } from "./board-model.ts";
+import { agentUnreadKind } from "./rules.ts";
+import { useNow } from "./ui-bits.tsx";
 
-export const SCREEN_ID = "unread-overview";
-
-/** 侧边栏最上面一行：统计所有已连接主机。全部为 0 时不显示。 */
-export function UnreadSidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
-  const counts = useUnreadCounts();
-  const label = formatSidebarLabel(counts);
-  if (!label) return null;
+/** 侧边栏最上面一行：看板入口，有要批准、出错、等待重试的就写在上面。 */
+export function BoardSidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
+  const { cards } = useBoard(usePlaces(useHosts()), useNow());
   return (
     <SidebarRow
-      icon={counts.permission > 0 ? "BellRing" : counts.error > 0 ? "BellDot" : "Bell"}
-      label={label}
-      active={currentScreen?.screenId === SCREEN_ID}
-      onPress={() => openScreen({ screenId: SCREEN_ID })}
+      icon={cards.some((card) => card.alert) ? "BellRing" : "SquareKanban"}
+      label={sidebarLabel(cards)}
+      active={currentScreen?.screenId === BOARD_SCREEN_ID}
+      onPress={() => openScreen({ screenId: BOARD_SCREEN_ID })}
     />
   );
 }
 
 /**
- * 工作区行上的“未看 N”。Paseo 只为插件所在主机的工作区渲染它，
+ * 工作区行上的「未看 N」。Paseo 只为插件所在主机的工作区渲染它，
  * 所以其他主机的工作区要在那台主机也装上插件才有。等审批 Paseo 本身已用状态点标出，这里只数完成和出错。
  */
 export function UnreadWorkspaceBadge({ workspaceId, host }: PluginWorkspaceRowBadgeItemProps) {

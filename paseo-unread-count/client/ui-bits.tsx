@@ -1,0 +1,122 @@
+import type { PluginTheme } from "@getpaseo/plugin";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { Pressable, type StyleProp, Text, type TextStyle, type ViewStyle } from "react-native";
+
+export type Colors = PluginTheme["colors"];
+const ColorsContext = createContext<Colors | null>(null);
+export const ColorsProvider = ColorsContext.Provider;
+export function useColors(): Colors {
+  const colors = useContext(ColorsContext);
+  if (!colors) throw new Error("ColorsProvider is missing");
+  return colors;
+}
+
+export function Label({
+  children,
+  size = 12,
+  color = "foreground",
+  weight = "400",
+  lines,
+  style,
+}: {
+  children: ReactNode;
+  size?: number;
+  color?: keyof Colors;
+  weight?: TextStyle["fontWeight"];
+  lines?: number;
+  style?: StyleProp<TextStyle>;
+}) {
+  const colors = useColors();
+  return (
+    <Text
+      numberOfLines={lines}
+      style={[{ color: colors[color], fontSize: size, lineHeight: Math.round(size * 1.45), fontWeight: weight }, style]}
+    >
+      {children}
+    </Text>
+  );
+}
+
+export function Button({
+  label,
+  icon,
+  onPress,
+  tone = "plain",
+  disabled,
+  hint,
+  compact,
+  style,
+}: {
+  label?: string;
+  icon?: string;
+  onPress(): void;
+  tone?: "plain" | "ghost";
+  disabled?: boolean;
+  /** 只有图标时读屏用的名字。 */
+  hint?: string;
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hint ?? label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={compact ? 6 : 0}
+      style={({ pressed }) => [
+        {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 5,
+          minHeight: compact ? 26 : 32,
+          paddingHorizontal: label ? (compact ? 9 : 12) : 6,
+          borderRadius: 7,
+          borderWidth: tone === "ghost" ? 0 : 1,
+          borderColor: colors.border,
+          backgroundColor: tone === "ghost" ? "transparent" : colors.surface2,
+          opacity: disabled ? 0.45 : pressed ? 0.7 : 1,
+        },
+        style,
+      ]}
+    >
+      {icon ? <Icon name={icon} size={14} color={colors.foreground} /> : null}
+      {label ? (
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontSize: 12, fontWeight: "500" }}>
+          {label}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+export function useNow(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
+
+/** 防止同一个操作点两下发两次。 */
+export function useBusy(): [boolean, (job: () => Promise<void>) => void] {
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  return [
+    busy,
+    (job) => {
+      if (lock.current) return;
+      lock.current = true;
+      setBusy(true);
+      void job().finally(() => {
+        lock.current = false;
+        setBusy(false);
+      });
+    },
+  ];
+}

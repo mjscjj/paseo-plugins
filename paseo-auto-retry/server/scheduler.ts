@@ -63,6 +63,16 @@ export interface RetryAgentPort {
   /** The last whole turn, so its user message is there however many tool calls it made. */
   refetchTimeline(agentId: string): Promise<TimelinePage | null>;
   send(agentId: string, text: string, options: { messageId: string }): Promise<void>;
+  /** Tells other plugins (the session board) that a retry is scheduled. */
+  markWaiting?(agentId: string, waiting: RetryWaiting): Promise<void>;
+}
+
+export interface RetryWaiting {
+  at: string;
+  attempt: number;
+  max: number;
+  /** agent.lastUserMessageAt when scheduled; the mark is void once someone prompts again. */
+  turn: string | null;
 }
 
 export interface DetectedIssue {
@@ -475,6 +485,15 @@ export class AutoRetryScheduler {
       );
     }, delayMs);
     this.pendingRetryTimers.set(agent.id, handle);
+    // Display only: a host without metadata support still retries.
+    void port
+      .markWaiting?.(agent.id, {
+        at: new Date(now + delayMs).toISOString(),
+        attempt,
+        max: config.retryDelaysSeconds.length,
+        turn: agent.lastUserMessageAt == null ? null : String(agent.lastUserMessageAt),
+      })
+      .catch(() => {});
     return "scheduled";
   }
 

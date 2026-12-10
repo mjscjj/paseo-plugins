@@ -1,0 +1,44 @@
+import { type useHosts, useWorkspaces } from "@getpaseo/plugin/client";
+import { useMemo } from "react";
+import { type StoreSnapshot, useAgentStore } from "./agent-store.ts";
+import { type AgentData, agentKey, buildCards, type Card, type CardPlace } from "./board-model.ts";
+
+/** 还在的会话和它们的卡片（没筛选过）。侧边栏和看板页共用。 */
+export function useBoard(places: ReadonlyMap<string, CardPlace>, now: number): {
+  agents: readonly AgentData[];
+  cards: readonly Card[];
+  hostStates: StoreSnapshot["hosts"];
+} {
+  const { agents: all, hosts: hostStates } = useAgentStore();
+  // 工作区已经归档、会话却还留着的，不算。
+  const agents = useMemo(
+    () => all.filter((agent) => agent.workspaceId !== null && places.has(agentKey(agent.hostId, agent.workspaceId))),
+    [all, places],
+  );
+  const cards = useMemo(() => buildCards(agents, now), [agents, now]);
+  return { agents, cards, hostStates };
+}
+
+/**
+ * 还在的工作区 → 项目名、工作区名、机器名。useWorkspaces 只给引用，
+ * 名字借分组标题带出来，省得为每个工作区各挂一个钩子。
+ */
+export function usePlaces(hosts: ReturnType<typeof useHosts>): ReadonlyMap<string, CardPlace> {
+  const groups = useWorkspaces({
+    where: (workspace) => workspace.archivingAt == null,
+    groupBy: (workspace) => ({
+      key: agentKey(workspace.hostId, workspace.id),
+      title: JSON.stringify([workspace.projectDisplayName, workspace.title ?? workspace.name]),
+    }),
+  });
+  return useMemo(() => {
+    const labels = new Map(hosts.map((host) => [host.serverId, host.label]));
+    return new Map(
+      groups.map((group) => {
+        const [project, workspace] = JSON.parse(group.title ?? "[]") as string[];
+        const hostId = group.items[0]?.hostId ?? "";
+        return [group.key, { project: project ?? "", workspace: workspace ?? "", host: labels.get(hostId) ?? hostId }];
+      }),
+    );
+  }, [groups, hosts]);
+}

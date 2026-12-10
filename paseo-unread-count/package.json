@@ -2,7 +2,7 @@
   "name": "paseo-unread-count",
   "type": "module",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
   "files": [
     "paseo-plugin.json",
     "index.client.tsx",
@@ -13,7 +13,9 @@
     "test": "node --experimental-strip-types --test test/*.test.ts"
   },
   "devDependencies": {
-    "@getpaseo/plugin": "0.17.4",
+    "@getpaseo/client": "0.20.3",
+    "@getpaseo/plugin": "0.20.3",
+    "@getpaseo/protocol": "0.20.3",
     "@types/react": "~19.2.0",
     "react": "19.1.0",
     "react-native": "0.81.5",

@@ -1,47 +1,29 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { UnreadScreen } from "./client/screen.tsx";
-import { SCREEN_ID, UnreadSidebarItem, UnreadWorkspaceBadge } from "./client/sidebar.tsx";
-
-const noop = () => {};
+import { disposeStore } from "./client/agent-store.ts";
+import { BOARD_SCREEN_ID, BoardScreen } from "./client/board-screen.tsx";
+import { BoardSidebarItem, UnreadWorkspaceBadge } from "./client/sidebar.tsx";
 
 export default function contribute(client: PluginClientContext) {
-  const removeScreen = client.addScreen({
-    id: SCREEN_ID,
-    title: "未看的会话",
-    Component: UnreadScreen,
-  });
-  const removeSidebar = client.addSidebarHeaderItem({
-    id: "unread-count",
-    title: "未看会话",
-    Component: UnreadSidebarItem,
-  });
-  // 旧版 App 没有下面两个接口；缺了就跳过，不影响侧边栏那一行。
-  const removeBadge =
-    typeof client.addWorkspaceRowBadgeItem === "function"
-      ? client.addWorkspaceRowBadgeItem({
-          id: "unread-count-badge",
-          title: "未看数",
-          icon: "Bell",
-          Component: UnreadWorkspaceBadge,
-        })
-      : noop;
-  const removeCommand =
-    typeof client.addCommandCenterItem === "function"
-      ? client.addCommandCenterItem({
-          id: "open-unread-overview",
-          title: "查看未看的会话",
-          icon: "Bell",
-          keywords: ["unread", "未看", "未读", "完成", "审批"],
-          context: "global",
-          onSelect({ openScreen }) {
-            openScreen({ screenId: SCREEN_ID });
-          },
-        })
-      : noop;
+  const removers = [
+    client.addScreen({ id: BOARD_SCREEN_ID, title: "会话看板", Component: BoardScreen }),
+    client.addSidebarHeaderItem({ id: "unread-count", title: "会话看板", Component: BoardSidebarItem }),
+    client.addWorkspaceRowBadgeItem({
+      id: "unread-count-badge",
+      title: "未看数",
+      icon: "Bell",
+      Component: UnreadWorkspaceBadge,
+    }),
+    client.addCommandCenterItem({
+      id: "open-unread-overview",
+      title: "打开会话看板",
+      icon: "SquareKanban",
+      keywords: ["board", "kanban", "看板", "未看", "验收", "审批"],
+      context: "global",
+      onSelect: ({ openScreen }) => openScreen({ screenId: BOARD_SCREEN_ID }),
+    }),
+  ];
   return () => {
-    removeCommand();
-    removeBadge();
-    removeSidebar();
-    removeScreen();
+    for (const remove of removers.reverse()) remove();
+    disposeStore();
   };
 }

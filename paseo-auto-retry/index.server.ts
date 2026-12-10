@@ -3,6 +3,7 @@ import {
   AutoRetryScheduler,
   type AgentSnapshot,
   type RetryAgentPort,
+  type RetryWaiting,
   type TimelinePage,
   type TurnOutcome,
 } from "./server/scheduler.ts";
@@ -31,6 +32,9 @@ function createPaseoRetryPort(paseo: PluginHandlerContext["paseo"]): RetryAgentP
         text,
         options as Parameters<ReturnType<PluginHandlerContext["paseo"]["agents"]["ref"]>["send"]>[1],
       );
+    },
+    async markWaiting(agentId: string, waiting: RetryWaiting): Promise<void> {
+      await paseo.agents.ref(agentId).setMetadata({ "auto-retry.waiting": { ...waiting } });
     },
   };
 }

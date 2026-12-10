@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  type AgentData,
+  buildCards,
+  matches,
+  sidebarLabel,
+  timeText,
+  toBoard,
+} from "../client/board-model.ts";
+
+const T0 = "2026-12-10T08:00:00.000Z";
+const T1 = "2026-12-10T09:00:00.000Z";
+const NOW = Date.parse("2026-12-10T10:00:00.000Z");
+const shell = { id: "r1", provider: "claude", name: "Bash", kind: "tool", detail: { type: "shell", command: "npm test\nls" } } as const;
+
+function agent(id: string, patch: Partial<AgentData> = {}): AgentData {
+  return {
+    id, hostId: "h1", title: id, status: "idle", provider: "claude", model: "m", modeId: null, thinkingOptionId: null,
+    workspaceId: "w", createdAt: T0, lastUserMessageAt: T0, requiresAttention: false, attentionReason: null,
+    attentionTimestamp: null, lastError: null, pendingPermissions: [], metadata: {}, parentKey: null, ...patch,
+  };
+}
+const unseen = { requiresAttention: true, attentionReason: "finished" } as const;
+const failed = { status: "error", requiresAttention: true, attentionReason: "error" } as const;
+const waiting = (at: string, turn = T0) => ({ "auto-retry.waiting": { at, attempt: 1, max: 3, turn } });
+const cardOf = (...agents: AgentData[]) => buildCards(agents, NOW)[0]!;
+const columnOf = (...agents: AgentData[]) => cardOf(...agents)?.column;
+
+test("单个会话进哪一列", () => {
+  assert.equal(columnOf(agent("a", unseen)), "review");
+  assert.equal(columnOf(agent("a", { ...unseen, status: "closed" })), "review");
+  assert.equal(columnOf(agent("a")), "done");
+  // 会话自己开新一轮时，Paseo 会留着旧的未看标记
+  assert.equal(columnOf(agent("a", { ...unseen, status: "running" })), "running");
+  assert.equal(columnOf(agent("a", { title: null, lastUserMessageAt: null })), undefined);
+});
+
+test("等批准：在正在执行里，写清要批准什么", () => {
+  const card = cardOf(agent("a", { status: "running", pendingPermissions: [shell] }));
+  assert.equal(card.column, "running");
+  assert.deepEqual(card.alert, { kind: "ask", text: "npm test", agentKey: "h1/a" });
+  const question = { id: "q", provider: "claude", name: "AskUserQuestion", kind: "question", title: "Question", input: { questions: [{ question: "用哪个方案？" }] } } as const;
+  assert.equal(cardOf(agent("a", { pendingPermissions: [question] })).alert?.text, "用哪个方案？");
+});
+
+test("出错：在等我验收里，写原因；看过就不再提醒", () => {
+  const card = cardOf(agent("a", { ...failed, lastError: "401 没登录\n详情" }));
+  assert.equal(card.column, "review");
+  assert.equal(card.alert?.text, "401 没登录");
+  const seen = cardOf(agent("a", { status: "error" }));
+  assert.deepEqual([seen.column, seen.alert], ["done", null]);
+});
+
+test("等待重试：不当成出错；过点、又发过话、已经在跑都不算", () => {
+  const soon = "2026-12-10T10:01:00.000Z";
+  const card = cardOf(agent("a", { ...failed, metadata: waiting(soon) }));
+  assert.equal(card.column, "running");
+  assert.deepEqual([card.alert?.kind, card.alert?.text], ["retry", "第 1/3 次"]);
+  assert.equal(cardOf(agent("a", { ...failed, metadata: waiting(T1) })).alert?.kind, "error");
+  assert.equal(cardOf(agent("a", { ...failed, metadata: waiting(soon, T1) })).alert?.kind, "error");
+  assert.equal(cardOf(agent("a", { status: "running", metadata: waiting(soon) })).alert, null);
+});
+
+test("子会话并进主会话的卡片，孙辈等批准也提醒，点开就是它", () => {
+  const family = [
+    agent("p"),
+    agent("c", { parentKey: "h1/p", status: "running" }),
+    agent("g", { parentKey: "h1/c", status: "running", pendingPermissions: [shell] }),
+  ];
+  const cards = buildCards(family, NOW);
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0]!.children.length, 2);
+  assert.equal(cards[0]!.alert?.agentKey, "h1/g");
+  assert.equal(columnOf(...family.slice(0, 2)), "running");
+});
+
+test("主会话已归档：子会话在跑才露出来", () => {
+  assert.equal(columnOf(agent("c", { parentKey: "h1/gone" })), undefined);
+  assert.equal(columnOf(agent("c", { parentKey: "h1/gone", status: "running" })), "running");
+});
+
+test("不同主机上编号相同的会话不会混", () => {
+  assert.equal(buildCards([agent("a"), agent("a", { hostId: "h2" })], NOW).length, 2);
+});
+
+test("有事的排最上面，其余新的在前", () => {
+  const cards = buildCards(
+    [agent("old", unseen), agent("new", { ...unseen, lastUserMessageAt: T1 }), agent("bad", failed), agent("seen")],
+    NOW,
+  );
+  assert.deepEqual(toBoard(cards).review.map((card) => card.agent.id), ["bad", "new", "old"]);
+  assert.equal(sidebarLabel(cards), "看板 · 出错 1");
+  assert.equal(sidebarLabel(cards.filter((card) => !card.alert)), "看板 · 等验收 2");
+  assert.equal(sidebarLabel([]), "看板");
+});
+
+test("时间", () => {
+  assert.equal(timeText(cardOf(agent("a", { status: "running" })), NOW), "跑了 2 小时");
+  assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: T1 })), NOW), "1 小时前");
+  assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: new Date(NOW - 5000).toISOString() })), NOW), "刚刚");
+  assert.equal(timeText(cardOf(agent("a")), NOW), "");
+  assert.equal(timeText(cardOf(agent("a", { status: "running" })), Date.parse(T0) + 59_000), "刚开始");
+  assert.equal(timeText(cardOf(agent("a", { status: "running" })), Date.parse(T0) + 3 * 86_400_000), "跑了 3 天");
+});
+
+test("筛选：标题、子会话标题、项目、机器都能搜", () => {
+  const card = cardOf(agent("登录页"), agent("写测试", { parentKey: "h1/登录页" }));
+  const place = { project: "web", workspace: "main", host: "dev1" };
+  const filter = { text: "", hostId: null, project: null };
+  for (const text of ["登录", "写测试", "WEB dev1"]) assert.ok(matches(card, place, { ...filter, text }));
+  assert.ok(!matches(card, place, { ...filter, text: "登录 别的" }));
+  assert.ok(!matches(card, place, { ...filter, project: "okr" }));
+  assert.ok(!matches(card, place, { ...filter, hostId: "h2" }));
+});
