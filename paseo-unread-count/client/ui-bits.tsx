@@ -94,6 +94,22 @@ export function Button({
   );
 }
 
+/** 跟在文字后面的小图标按钮。 */
+export function TinyButton({ icon, hint, onPress }: { icon: string; hint: string; onPress(): void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hint}
+      hitSlop={4}
+      onPress={onPress}
+      style={({ pressed }) => ({ padding: 4, opacity: pressed ? 1 : 0.6 })}
+    >
+      <Icon name={icon} size={11} color={colors.foregroundMuted} />
+    </Pressable>
+  );
+}
+
 /** 弹窗。手机上 Paseo 把弹窗内容挂到别处，外面的颜色传不进去，所以在里面再给一次。 */
 export function Dialog({ title, open, onOpenChange, style, children }: {
   title: string;

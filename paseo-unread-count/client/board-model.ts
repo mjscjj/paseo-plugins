@@ -372,20 +372,19 @@ export function timeText(card: Card, now: number, endedAt: string | null): strin
   const working = [card.agent, ...card.children].filter(isActive).map((agent) => millis(startedAt(agent)));
   if (working.length > 0) {
     const from = Math.min(...working);
-    return now - from < 60_000 ? "刚开始" : `跑了 ${formatDuration(from, now)}`;
+    return now - from < 60_000 ? "刚开始" : formatDuration(from, now);
   }
   const { lastUserMessageAt: from, attentionTimestamp: at } = card.agent;
   const parts: string[] = [];
-  if (from && endedAt) {
-    const short = millis(endedAt) - millis(from) < 60_000;
-    parts.push(short ? "跑了不到 1 分钟" : `跑了 ${formatDuration(millis(from), millis(endedAt))}`);
-  }
+  if (from && endedAt) parts.push(formatDuration(millis(from), millis(endedAt)));
   if (at && card.column === "review") parts.push(now - millis(at) < 60_000 ? "刚刚" : `${formatDuration(millis(at), now)}前`);
   return parts.join(" · ");
 }
 
 function formatDuration(from: number, now: number): string {
-  const minutes = Math.floor((now - from) / 60_000);
+  const seconds = Math.max(1, Math.round((now - from) / 1000));
+  if (seconds < 60) return `${seconds} 秒`;
+  const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} 分钟`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;

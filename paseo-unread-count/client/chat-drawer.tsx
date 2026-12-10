@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { createSibling, discardIfBlank, messageOf } from "./agent-store.ts";
 import { type AgentData, type CardPlace, isActive, keyOf, titleOf } from "./board-model.ts";
-import { Button, Label, useBusy, useColors } from "./ui-bits.tsx";
+import { Button, Label, TinyButton, useBusy, useColors } from "./ui-bits.tsx";
 
 /**
  * 右侧浮层。聊天用 Paseo 自己的 AgentChat，跟会话标签页里是同一个组件，
@@ -15,6 +15,7 @@ export function ChatDrawer({
   place,
   onOpenFull,
   onSelect,
+  onArchive,
 }: {
   agent: AgentData;
   /** 同一个工作区里的会话。 */
@@ -23,6 +24,7 @@ export function ChatDrawer({
   /** 旧版 App 没有跳转能力时为 undefined。 */
   onOpenFull?: () => void;
   onSelect(agentKey: string | null): void;
+  onArchive(agent: AgentData): void;
 }) {
   const colors = useColors();
   const toast = useToast();
@@ -67,7 +69,7 @@ export function ChatDrawer({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, padding: 8, borderBottomWidth: 1, borderColor: colors.border }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 4 }}>
           {tabs.map((tab) => (
-            <Tab key={keyOf(tab)} agent={tab} selected={keyOf(tab) === current} onPress={() => onSelect(keyOf(tab))} />
+            <Tab key={keyOf(tab)} agent={tab} selected={keyOf(tab) === current} onPress={() => onSelect(keyOf(tab))} onArchive={() => onArchive(tab)} />
           ))}
         </ScrollView>
         <Button tone="ghost" icon="Plus" hint="新会话" disabled={busy} onPress={addSession} />
@@ -86,7 +88,7 @@ export function ChatDrawer({
   );
 }
 
-function Tab({ agent, selected, onPress }: { agent: AgentData; selected: boolean; onPress(): void }) {
+function Tab({ agent, selected, onPress, onArchive }: { agent: AgentData; selected: boolean; onPress(): void; onArchive(): void }) {
   const colors = useColors();
   const [icon, tint] =
     agent.pendingPermissions.length > 0
@@ -105,9 +107,10 @@ function Tab({ agent, selected, onPress }: { agent: AgentData; selected: boolean
         flexDirection: "row",
         alignItems: "center",
         gap: 5,
-        maxWidth: 180,
+        maxWidth: 200,
         minHeight: 30,
-        paddingHorizontal: 10,
+        paddingLeft: 10,
+        paddingRight: 5,
         borderRadius: 7,
         backgroundColor: selected ? colors.surface2 : "transparent",
       }}
@@ -116,6 +119,7 @@ function Tab({ agent, selected, onPress }: { agent: AgentData; selected: boolean
       <Label lines={1} color={selected ? "foreground" : "foregroundMuted"} style={{ flexShrink: 1 }}>
         {titleOf(agent)}
       </Label>
+      <TinyButton icon="Archive" hint="归档" onPress={onArchive} />
     </Pressable>
   );
 }

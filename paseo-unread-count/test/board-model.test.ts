@@ -177,17 +177,17 @@ test("有事的排最上面，其余新的在前", () => {
 test("跑了多久：在跑的算到现在，跑完的算到最后一条记录", () => {
   const running = agent("a", { status: "running" });
   const at = (ms: number) => new Date(ms).toISOString();
-  assert.equal(timeText(cardOf(running), NOW, null), "跑了 2 小时");
+  assert.equal(timeText(cardOf(running), NOW, null), "2 小时");
   assert.equal(timeText(cardOf(running), Date.parse(T0) + 59_000, null), "刚开始");
-  assert.equal(timeText(cardOf(running), Date.parse(T0) + 110 * 60_000, null), "跑了 1 小时 50 分");
-  assert.equal(timeText(cardOf(running), Date.parse(T0) + 3 * 86_400_000, null), "跑了 3 天");
+  assert.equal(timeText(cardOf(running), Date.parse(T0) + 110 * 60_000, null), "1 小时 50 分");
+  assert.equal(timeText(cardOf(running), Date.parse(T0) + 3 * 86_400_000, null), "3 天");
   assert.equal(timeText(cardOf(agent("a")), NOW, null), "");
-  assert.equal(timeText(cardOf(agent("a")), NOW, T1), "跑了 1 小时");
-  assert.equal(timeText(cardOf(agent("a")), NOW, at(Date.parse(T0) + 5000)), "跑了不到 1 分钟");
+  assert.equal(timeText(cardOf(agent("a")), NOW, T1), "1 小时");
+  assert.equal(timeText(cardOf(agent("a")), NOW, at(Date.parse(T0) + 5000)), "5 秒");
   assert.equal(timeText(cardOf(agent("a", { lastUserMessageAt: null })), NOW, T1), "");
-  assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: T1 })), NOW, T1), "跑了 1 小时 · 1 小时前");
+  assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: T1 })), NOW, T1), "1 小时 · 1 小时前");
   assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: at(NOW - 5000) })), NOW, null), "刚刚");
-  assert.equal(timeText(cardOf(agent("a", { pendingPermissions: [shell] })), NOW, T1), "跑了 1 小时");
+  assert.equal(timeText(cardOf(agent("a", { pendingPermissions: [shell] })), NOW, T1), "1 小时");
 });
 
 test("在跑的过程：最近三步，连着的工具并成一步，只看这一轮", () => {

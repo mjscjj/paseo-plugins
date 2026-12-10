@@ -1,13 +1,12 @@
-import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, timeText, titleOf } from "./board-model.ts";
+import { type AgentData, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, timeText, titleOf } from "./board-model.ts";
 import { useCardDrag } from "./card-drag.tsx";
 import { ContextRing } from "./context-ring.tsx";
 import { Progress } from "./progress.tsx";
 import { type Tag, TagText } from "./tags.tsx";
 import { useEndedAt } from "./timeline.ts";
-import { type Colors, Label, useColors } from "./ui-bits.tsx";
+import { type Colors, Label, TinyButton, useColors } from "./ui-bits.tsx";
 
 export const ALERT_COLORS: Record<Alert["kind"], keyof Colors> = {
   ask: "statusWarning",
@@ -25,6 +24,7 @@ export const CardView = memo(function CardView({
   now,
   onOpen,
   onRename,
+  onArchive,
   onHold,
 }: {
   card: Card;
@@ -36,7 +36,8 @@ export const CardView = memo(function CardView({
   selected: boolean;
   now: number;
   onOpen(agentKey: string): void;
-  onRename(card: Card): void;
+  onRename(agent: AgentData): void;
+  onArchive(agent: AgentData): void;
   /** 手机上没法拖，长按代替。 */
   onHold?: (card: Card) => void;
 }) {
@@ -73,15 +74,8 @@ export const CardView = memo(function CardView({
               ))}
               {titleOf(agent)}
             </Label>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="改名字"
-              hitSlop={6}
-              onPress={() => onRename(card)}
-              style={({ pressed }) => ({ padding: 4, opacity: pressed ? 1 : 0.6 })}
-            >
-              <Icon name="Pencil" size={11} color={colors.foregroundMuted} />
-            </Pressable>
+            <TinyButton icon="Pencil" hint="改名字" onPress={() => onRename(agent)} />
+            <TinyButton icon="Archive" hint="归档" onPress={() => onArchive(agent)} />
           </View>
           {alert ? (
             <Label color={ALERT_COLORS[alert.kind]} lines={1}>

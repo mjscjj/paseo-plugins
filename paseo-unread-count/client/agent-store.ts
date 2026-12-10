@@ -192,6 +192,11 @@ export async function putBack(agent: AgentData, on: boolean) {
   }
 }
 
+/** 归档会话，子会话由 Paseo 一起归档，在跑的会停下。 */
+export async function archiveAgent(agent: AgentData) {
+  await getPaseoClient(agent.hostId).agents.ref(agent.id).archive();
+}
+
 /**
  * 插件接口不能改会话名字，所以在会话那台机器上开个临时终端，跑一下 Paseo 自己的改名命令，跑完终端自己就关。
  * 等到新名字传回来才算改好。

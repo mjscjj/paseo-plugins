@@ -2,7 +2,7 @@ import { type PluginScreenProps, useHosts } from "@getpaseo/plugin/client";
 import { AgentChat, Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Pressable, View } from "react-native";
-import { messageOf, putBack, retryHost, type StoreSnapshot } from "./agent-store.ts";
+import { archiveAgent, messageOf, putBack, retryHost, type StoreSnapshot } from "./agent-store.ts";
 import {
   ALERT_KINDS,
   ALERT_LABELS,
@@ -23,6 +23,7 @@ import {
   isRecent,
   keyOf,
   matches,
+  titleOf,
   toBoard,
 } from "./board-model.ts";
 import { ALERT_COLORS, CardView } from "./card.tsx";
@@ -32,7 +33,7 @@ import { Columns } from "./columns.tsx";
 import { Filters, type Option } from "./filters.tsx";
 import { RenameDialog } from "./rename.tsx";
 import { type Tag, tagger } from "./tags.tsx";
-import { Button, ColorsProvider, Label, useColors, useNow } from "./ui-bits.tsx";
+import { Button, ColorsProvider, Dialog, Label, useColors, useNow } from "./ui-bits.tsx";
 import { useBoard, usePlaces } from "./use-board.ts";
 import { useView } from "./view-settings.ts";
 
@@ -103,9 +104,29 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   }, [toSee, unseen]);
 
   const [renaming, setRenaming] = useState<AgentData | null>(null);
-  const onRename = useCallback((target: Card) => setRenaming(target.agent), []);
 
   const toast = useToast();
+  const archive = (target: AgentData) => {
+    setArchiving(null);
+    // 归档的正是浮层里这个，就换到旁边那个会话，没有就收起浮层。
+    const next = agent === target ? tabsFor(agents, target, null).find((tab) => tab !== target) : agent;
+    archiveAgent(target).then(
+      () => {
+        if (agent === target) select(next ? keyOf(next) : null);
+        toast.show(`已归档「${titleOf(target)}」`);
+      },
+      (error) => toast.error(`没归档：${messageOf(error)}`),
+    );
+  };
+  // 在跑的归档就停了，先问一句。
+  const [archiving, setArchiving] = useState<AgentData | null>(null);
+  const latest = useRef({ agents, archive });
+  latest.current = { agents, archive };
+  const onArchive = useCallback((target: AgentData) => {
+    const running = latest.current.agents.some((item) => isActive(item) && (item === target || item.parentKey === keyOf(target)));
+    if (running) setArchiving(target);
+    else latest.current.archive(target);
+  }, []);
   const moveCard = (moving: Card, to: ColumnId) => {
     const marked = to === "review" || isPutBack(moving.agent) ? putBack(moving.agent, to === "review") : null;
     marked?.catch((error) => toast.error(`没放过去：${messageOf(error)}`));
@@ -132,7 +153,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
     (host) => host.status === "online" && (hostStates[host.serverId]?.status ?? "loading") === "loading",
   );
   const [tab, setTab] = useState<ColumnId>("running");
-  const shared = { placeOf, tagsOf, highlight, now, grouped: view.grouped, showHost, onRename, selectedKey: card?.key ?? null, loading, searching: filter.text.trim() !== "", onOpen: select };
+  const shared = { placeOf, tagsOf, highlight, now, grouped: view.grouped, showHost, onRename: setRenaming, onArchive, selectedKey: card?.key ?? null, loading, searching: filter.text.trim() !== "", onOpen: select };
 
   const drawer = agent ? (
     <ChatDrawer
@@ -147,6 +168,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
         })
       }
       onSelect={select}
+      onArchive={onArchive}
     />
   ) : null;
 
@@ -190,6 +212,12 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
           )}
         </View>
         {renaming ? <RenameDialog key={keyOf(renaming)} agent={renaming} onClose={() => setRenaming(null)} /> : null}
+        {archiving ? (
+          <Dialog title="归档这个会话？" open onOpenChange={() => setArchiving(null)} style={{ padding: 16, gap: 12 }}>
+            <Label size={13}>{`「${titleOf(archiving)}」还在跑，归档后就停了。`}</Label>
+            <Button label="停下并归档" onPress={() => archive(archiving)} />
+          </Dialog>
+        ) : null}
         {unseen.map((item) => (
           <MarkSeen key={keyOf(item)} agent={item} />
         ))}
@@ -308,6 +336,7 @@ function ColumnView({
   searching,
   onOpen,
   onRename,
+  onArchive,
   onHold,
 }: {
   id: ColumnId;
@@ -325,7 +354,8 @@ function ColumnView({
   loading: boolean;
   searching: boolean;
   onOpen(agentKey: string): void;
-  onRename(card: Card): void;
+  onRename(agent: AgentData): void;
+  onArchive(agent: AgentData): void;
   onHold?: (card: Card) => void;
 }) {
   const colors = useColors();
@@ -350,6 +380,7 @@ function ColumnView({
         now={now}
         onOpen={onOpen}
         onRename={onRename}
+        onArchive={onArchive}
         onHold={onHold}
       />
     );
