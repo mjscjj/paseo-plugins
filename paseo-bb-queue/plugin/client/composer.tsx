@@ -81,7 +81,7 @@ function compactPreview(raw: string | null | undefined): string | null {
     : singleLine;
 }
 
-function formatPillLabel(summary: AgentQueueSummary | undefined): string {
+export function formatPillLabel(summary: AgentQueueSummary | undefined): string {
   if (!summary) return "BB 排队";
   const prefix = summary.paused
     ? `BB 暂停 (${summary.count})`
@@ -92,7 +92,7 @@ function formatPillLabel(summary: AgentQueueSummary | undefined): string {
   return preview ? `${prefix}: ${preview}` : prefix;
 }
 
-function formatSheetTitle(summary: AgentQueueSummary | undefined): string {
+export function formatSheetTitle(summary: AgentQueueSummary | undefined): string {
   if (!summary) return "BB 服务端队列";
   return summary.paused
     ? `BB 服务端队列 · 已暂停 (${summary.count})`

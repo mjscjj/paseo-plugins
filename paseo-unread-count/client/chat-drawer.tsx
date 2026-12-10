@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { createSibling, discardIfBlank, messageOf } from "./agent-store.ts";
 import { type AgentData, type CardPlace, isWorking, keyOf, titleOf } from "./board-model.ts";
+import { useOpenChat } from "./open-chat.ts";
 import { Button, Label, TinyButton, useBusy, useColors } from "./ui-bits.tsx";
 
 /**
@@ -30,6 +31,7 @@ export function ChatDrawer({
   const toast = useToast();
   const [busy, run] = useBusy();
   const current = keyOf(agent);
+  useOpenChat(current);
 
   // 在这里新开的会话，到关掉浮层都没说过话就收掉；切标签不收，草稿可能还没写完。
   const created = useRef(new Set<string>());
@@ -54,19 +56,19 @@ export function ChatDrawer({
 
   return (
     <View style={{ flex: 1, minWidth: 0, backgroundColor: colors.surface0 }} testID="board-chat">
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 14, paddingRight: 6, paddingTop: 8 }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Label size={14} weight="600" lines={1}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 14, paddingRight: 6, paddingTop: 2 }}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Label size={14} weight="600" lines={1} style={{ flexShrink: 1 }}>
             {titleOf(agent)}
           </Label>
-          <Label size={11} color="foregroundMuted" lines={1}>
+          <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
             {[place.project, place.workspace, place.host].filter(Boolean).join(" · ")}
           </Label>
         </View>
         {openFull ? <Button tone="ghost" icon="Maximize2" hint="打开完整窗口" onPress={openFull} /> : null}
         <Button tone="ghost" icon="X" hint="关闭聊天" onPress={() => onSelect(null)} />
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, padding: 8, borderBottomWidth: 1, borderColor: colors.border }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingBottom: 4, borderBottomWidth: 1, borderColor: colors.border }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 4 }}>
           {tabs.map((tab) => (
             <Tab key={keyOf(tab)} agent={tab} selected={keyOf(tab) === current} onPress={() => onSelect(keyOf(tab))} onArchive={() => onArchive(tab)} />

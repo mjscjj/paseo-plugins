@@ -82,7 +82,7 @@ function compactPreview(raw: string | null | undefined): string | null {
     : singleLine;
 }
 
-function formatPillLabel(summary: AgentQueueSummary | undefined): string {
+export function formatPillLabel(summary: AgentQueueSummary | undefined): string {
   if (!summary) return "CC 定时";
   if (summary.paused) return `CC 暂停 (${summary.count})`;
   if (summary.waitingReason) return `CC 已到点 (${summary.count})`;
@@ -92,7 +92,7 @@ function formatPillLabel(summary: AgentQueueSummary | undefined): string {
   return preview ? `${prefix}: ${preview}` : prefix;
 }
 
-function formatSheetTitle(summary: AgentQueueSummary | undefined): string {
+export function formatSheetTitle(summary: AgentQueueSummary | undefined): string {
   if (!summary) return "CC 定时队列";
   return summary.paused
     ? `CC 定时队列 · 已暂停 (${summary.count})`
