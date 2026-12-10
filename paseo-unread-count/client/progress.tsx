@@ -1,7 +1,7 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
-import type { AgentData, ProgressLine } from "./board-model.ts";
-import { useProgress } from "./timeline.ts";
+import type { AgentData, BackgroundLine, ProgressLine } from "./board-model.ts";
+import { useBackground, useProgress } from "./timeline.ts";
 import { Label, useColors } from "./ui-bits.tsx";
 
 const ICONS: Record<ProgressLine["kind"], string> = { say: "MessageCircle", tool: "Wrench" };
@@ -23,4 +23,24 @@ export function Progress({ agent }: { agent: AgentData }) {
       ))}
     </View>
   );
+}
+
+const ICON_OF: Record<string, string> = { agent: "Bot", monitor: "Radar", heartbeat: "AlarmClock" };
+
+/** 会话自己停了也还在的东西，一样一行，带颜色。 */
+export function StillThere({ kind, text }: BackgroundLine) {
+  const colors = useColors();
+  return (
+    <View testID={`board-${kind}`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Icon name={ICON_OF[kind] ?? "Terminal"} size={11} color={colors.statusSuccess} />
+      <Label size={11} color="statusSuccess" lines={1} style={{ flex: 1 }}>
+        {text}
+      </Label>
+    </View>
+  );
+}
+
+/** 留在后台的脚本、监视、定时任务。 */
+export function Background({ agent }: { agent: AgentData }) {
+  return useBackground(agent).map((line) => <StillThere key={line.kind} {...line} />);
 }

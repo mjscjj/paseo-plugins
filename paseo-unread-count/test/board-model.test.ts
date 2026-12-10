@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   type AgentData,
+  backgroundLines,
   buildCards,
   contextPercent,
   dragColumns,
@@ -11,6 +12,7 @@ import {
   matches,
   progressLines,
   sidebarLabel,
+  subagentsText,
   tagColors,
   timeText,
   toBoard,
@@ -27,7 +29,7 @@ function agent(id: string, patch: Partial<AgentData> = {}): AgentData {
   return {
     id, hostId: "h1", title: id, status: "idle", provider: "claude", model: "m", modeId: null, thinkingOptionId: null,
     workspaceId: "w", createdAt: T0, updatedAt: T0, lastUserMessageAt: T0, archivedAt: null, requiresAttention: false, attentionReason: null,
-    attentionTimestamp: null, lastError: null, pendingPermissions: [], metadata: {}, usage: null, parentKey: null, ...patch,
+    attentionTimestamp: null, lastError: null, pendingPermissions: [], metadata: {}, usage: null, subagents: [], background: 0, parentKey: null, ...patch,
   };
 }
 const unseen = { requiresAttention: true, attentionReason: "finished" } as const;
@@ -84,6 +86,23 @@ test("子会话并进主会话的卡片，孙辈等批准也提醒，点开就�
   assert.equal(columnOf(...family.slice(0, 2)), "running");
 });
 
+test("自己停了，派出去的子 Agent 还在跑：不算完成", () => {
+  const card = cardOf(agent("p", { ...unseen, subagents: ["查资料"] }), agent("c", { parentKey: "h1/p", status: "running" }));
+  assert.equal(card.column, "running");
+  assert.equal(subagentsText(card), "2 个子 Agent 在跑：查资料、c");
+  assert.equal(timeText(card, NOW, null), "2 小时");
+  assert.equal(subagentsText(cardOf(agent("p", unseen))), null);
+});
+
+test("后台脚本只做标记，不影响在哪一列；同一种写一行", () => {
+  assert.equal(columnOf(agent("a", { ...unseen, background: 1 })), "review");
+  const item = (kind: string, description: string | null, command?: string) => ({ id: kind + description, kind, description, command, startedAt: T0 });
+  assert.deepEqual(
+    backgroundLines([item("shell", "起预览"), item("heartbeat", "每天看一眼"), item("shell", null, "npm run dev\nx"), item("新的", null)]).map((line) => line.text),
+    ["后台脚本 2 个：起预览、npm run dev", "定时任务：每天看一眼", "后台：没写名字"],
+  );
+});
+
 test("主会话已归档：子会话在跑才露出来", () => {
   assert.equal(columnOf(agent("c", { parentKey: "h1/gone" })), undefined);
   assert.equal(columnOf(agent("c", { parentKey: "h1/gone", status: "running" })), "running");
@@ -98,8 +117,8 @@ test("打开「子 Agent」：各出各的卡，状态各算各的；跑完就�
   ];
   const cards = buildCards(family, NOW, true);
   assert.deepEqual(cards.map((card) => [card.key, card.column, card.parent?.id ?? null]), [
-    ["h1/p", "done", null],
-    ["h1/c", "done", "p"],
+    ["h1/p", "running", null], // 底下还有在跑的，不算完成
+    ["h1/c", "running", "p"],
     ["h1/g", "running", "c"],
   ]);
   assert.equal(cards[2]!.alert?.kind, "ask");

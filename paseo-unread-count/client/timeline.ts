@@ -1,9 +1,9 @@
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
-import { type AgentData, isActive, keyOf, type ProgressLine, progressLines } from "./board-model.ts";
+import { type AgentData, type BackgroundLine, backgroundLines, isActive, keyOf, type ProgressLine, progressLines } from "./board-model.ts";
 
-/** 从会话记录里读卡片要用的两样东西。只读，不会改动会话。 */
+/** 读卡片要用的几样东西。只读，不会改动会话。 */
 
 /** 最后一条记录的时间，也就是这一轮跑到什么时候；在跑的不用读。 */
 export function useEndedAt(agent: AgentData): string | null {
@@ -34,6 +34,17 @@ export function useProgress(agent: AgentData): ProgressLine[] {
     refetchInterval: 3000,
   });
   return data ?? [];
+}
+
+/** 会话留在后台的脚本、监视、定时任务。 */
+export function useBackground(agent: AgentData): BackgroundLine[] {
+  const { data } = useQuery({
+    queryKey: ["background", keyOf(agent), agent.background, agent.status],
+    queryFn: async () => backgroundLines(await getPaseoClient(agent.hostId).agents.ref(agent.id).backgroundWork.list()),
+    enabled: agent.background > 0,
+    placeholderData: keepPreviousData,
+  });
+  return agent.background > 0 ? (data ?? []) : [];
 }
 
 function readTail(agent: AgentData, limit: number) {

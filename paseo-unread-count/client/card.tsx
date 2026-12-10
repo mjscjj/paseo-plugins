@@ -1,10 +1,10 @@
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { type AgentData, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, timeText, titleOf } from "./board-model.ts";
+import { type AgentData, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
 import { useCardDrag } from "./card-drag.tsx";
 import { CompactAgent } from "./compact.tsx";
 import { ContextRing } from "./context-ring.tsx";
-import { Progress } from "./progress.tsx";
+import { Background, Progress, StillThere } from "./progress.tsx";
 import { type Tag, TagText } from "./tags.tsx";
 import { useEndedAt } from "./timeline.ts";
 import { type Colors, Label, TinyButton, useColors } from "./ui-bits.tsx";
@@ -50,7 +50,9 @@ export const CardView = memo(function CardView({
     if (!drag.wasDragged()) onOpen(alert?.agentKey ?? card.key);
   };
   const time = timeText(card, now, useEndedAt(agent));
-  const working = [agent, ...card.children].find(isActive);
+  const family = [agent, ...card.children];
+  const working = family.find(isActive) ?? family.find(isWorking);
+  const subagents = subagentsText(card);
   return (
     <View
       {...drag.handlers}
@@ -107,6 +109,8 @@ export const CardView = memo(function CardView({
             </View>
           ) : null}
           {working ? <Progress agent={working} /> : null}
+          {subagents ? <StillThere kind="agent" text={subagents} /> : null}
+          {family.map((item) => (item.background > 0 ? <Background key={item.id} agent={item} /> : null))}
         </View>
         {percent === null ? null : (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

@@ -1,5 +1,5 @@
 import { CONTEXT_KEY, REVIEW_KEY } from "../shared/marks.ts";
-import type { AgentPermissionRequest, TimelineItem } from "./paseo-types.ts";
+import type { AgentPermissionRequest, BackgroundItem, TimelineItem } from "./paseo-types.ts";
 
 /** 看板的全部判断都在这里，不碰界面，方便测。 */
 
@@ -29,6 +29,10 @@ export interface AgentData {
   metadata: Readonly<Record<string, unknown>>;
   /** 会话开着时 Paseo 给的上下文用量。 */
   usage: ContextUsage | null;
+  /** 会话自己派出去、还在跑的子 Agent 叫什么。这种不是单独的 Paseo 会话，主会话停了它也可能还在跑。 */
+  subagents: readonly string[];
+  /** 会话留在后台的东西有几个：脚本、监视、定时任务。 */
+  background: number;
   /** 父会话的 key；顶层会话为 null。 */
   parentKey: string | null;
 }
@@ -54,6 +58,8 @@ export interface Card {
   children: readonly AgentData[];
   /** 子会话单独出卡时，它的主会话。 */
   parent: AgentData | null;
+  /** 自己和名下所有子会话里，还没干完的。有一个没干完，这张卡就没干完，子会话单独出卡时也一样。 */
+  working: readonly AgentData[];
   column: ColumnId;
   alert: Alert | null;
 }
@@ -72,6 +78,11 @@ export function isActive(agent: Pick<AgentData, "status">): boolean {
   return agent.status === "running" || agent.status === "initializing";
 }
 
+/** 自己停了，派出去的子 Agent 还在跑，也算没干完。 */
+export function isWorking(agent: AgentData): boolean {
+  return isActive(agent) || agent.subagents.length > 0;
+}
+
 /** 新建了但还没说过话的空会话。 */
 export function isBlank(agent: AgentData): boolean {
   return agent.lastUserMessageAt === null && !agent.title && !isActive(agent);
@@ -85,36 +96,38 @@ export function titleOf(agent: AgentData): string {
 export function buildCards(agents: readonly AgentData[], now: number, showChildren = false): Card[] {
   const byKey = new Map(agents.map((agent) => [keyOf(agent), agent]));
   const childrenOf = new Map<AgentData, AgentData[]>();
+  const workingOf = new Map<AgentData, AgentData[]>();
   for (const agent of agents) {
-    const root = showChildren ? agent : rootOf(agent, byKey);
+    const line = lineOf(agent, byKey);
+    const root = showChildren ? agent : line.at(-1)!;
     const children = childrenOf.get(root) ?? [];
     if (root !== agent) children.push(agent);
     childrenOf.set(root, children);
+    if (isWorking(agent)) for (const above of line) workingOf.set(above, [...(workingOf.get(above) ?? []), agent]);
   }
   const cards: Card[] = [];
   for (const [agent, children] of childrenOf) {
     if (isBlank(agent)) continue;
     children.sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
     const parent = agent.parentKey === null ? null : (byKey.get(agent.parentKey) ?? null);
-    const card = toCard(agent, children, parent, now);
+    const card = toCard(agent, children, workingOf.get(agent) ?? [], parent, now);
     // 父会话已经归档的子会话：还在跑（含等批准）才值得露出来，否则是没人管的旧记录。
     if (agent.parentKey === null || parent || card.column === "running") cards.push(card);
   }
   return cards;
 }
 
-function toCard(agent: AgentData, children: readonly AgentData[], parent: AgentData | null, now: number): Card {
+function toCard(agent: AgentData, children: readonly AgentData[], working: readonly AgentData[], parent: AgentData | null, now: number): Card {
   const key = keyOf(agent);
-  if (agent.archivedAt) return { key, agent, children, parent, column: "archived", alert: null };
-  const active = isActive(agent) || children.some(isActive);
+  if (agent.archivedAt) return { key, agent, children, parent, working, column: "archived", alert: null };
   const asking = [agent, ...children].find((owner) => owner.pendingPermissions.length > 0);
-  const retry = active ? null : retryText(agent, now);
+  const retry = working.length > 0 ? null : retryText(agent, now);
   const failed = agent.status === "error" || agent.attentionReason === "error";
 
   // 验收就是看没看，直接用 Paseo 自己的未看标记：打开会话后由 Paseo 清掉。
   // 子会话的结果归主会话收，没人会逐个点开，跑完就算完成。
   const unseen = agent.requiresAttention && agent.parentKey === null;
-  let column: ColumnId = active ? "running" : unseen || isPutBack(agent) ? "review" : "done";
+  let column: ColumnId = working.length > 0 ? "running" : unseen || isPutBack(agent) ? "review" : "done";
   let alert: Alert | null = null;
   if (asking) {
     column = "running";
@@ -125,7 +138,7 @@ function toCard(agent: AgentData, children: readonly AgentData[], parent: AgentD
   } else if (column === "review" && failed) {
     alert = { kind: "error", text: firstLine(agent.lastError) || "会话停下了", agentKey: key };
   }
-  return { key, agent, children, parent, column, alert };
+  return { key, agent, children, parent, working, column, alert };
 }
 
 /** 手动放回等我验收的；之后又发了话就不算了。 */
@@ -312,6 +325,34 @@ function toolsText(tools: readonly Tool[], more: boolean): string {
   return [...counts].map(([kind, count]) => TOOL_TEXT[kind]!(`${count}${more ? "+" : ""}`)).join("，");
 }
 
+// ── 后台还留着什么 ──────────────────────────────────
+
+const BACKGROUND_TEXT: Record<string, string> = { shell: "后台脚本", monitor: "监视", heartbeat: "定时任务", other: "后台" };
+
+export interface BackgroundLine {
+  kind: string;
+  text: string;
+}
+
+/** 这张卡底下还在跑的子 Agent；没有就是 null。 */
+export function subagentsText(card: Card): string | null {
+  const names = card.working.flatMap((agent) => [...(agent !== card.agent && isActive(agent) ? [titleOf(agent)] : []), ...agent.subagents]);
+  return names.length > 0 ? `${names.length} 个子 Agent 在跑：${names.join("、")}` : null;
+}
+
+/** 同一种的写在一行里。 */
+export function backgroundLines(items: readonly BackgroundItem[]): BackgroundLine[] {
+  const names = new Map<string, string[]>();
+  for (const item of items) {
+    const kind = item.kind in BACKGROUND_TEXT ? item.kind : "other";
+    names.set(kind, [...(names.get(kind) ?? []), firstLine(item.description) || firstLine(item.command ?? null) || "没写名字"]);
+  }
+  return [...names].map(([kind, list]) => ({
+    kind,
+    text: `${BACKGROUND_TEXT[kind]}${list.length > 1 ? ` ${list.length} 个` : ""}：${list.join("、")}`,
+  }));
+}
+
 // ── 筛选 ────────────────────────────────────────────
 
 export interface Filter {
@@ -375,9 +416,8 @@ export function dragColumns(pixels: readonly number[], index: number, dx: number
  * endedAt 是会话最后一条记录的时间，在跑的用不着。
  */
 export function timeText(card: Card, now: number, endedAt: string | null): string {
-  const working = [card.agent, ...card.children].filter(isActive).map((agent) => millis(startedAt(agent)));
-  if (working.length > 0) {
-    const from = Math.min(...working);
+  if (card.working.length > 0) {
+    const from = Math.min(...card.working.map((agent) => millis(startedAt(agent))));
     return now - from < 60_000 ? "刚开始" : formatDuration(from, now);
   }
   const { lastUserMessageAt: from, attentionTimestamp: at } = card.agent;
@@ -409,7 +449,8 @@ export function sidebarLabel(cards: readonly Card[]): string {
   return ["看板", ...parts.map(([label, count]) => `${label} ${count}`)].join(" · ");
 }
 
-function rootOf(agent: AgentData, byKey: ReadonlyMap<string, AgentData>): AgentData {
+/** 从自己一路往上到最顶层的会话。 */
+function lineOf(agent: AgentData, byKey: ReadonlyMap<string, AgentData>): AgentData[] {
   const seen = new Set<AgentData>([agent]);
   let current = agent;
   while (current.parentKey !== null) {
@@ -418,7 +459,7 @@ function rootOf(agent: AgentData, byKey: ReadonlyMap<string, AgentData>): AgentD
     seen.add(parent);
     current = parent;
   }
-  return current;
+  return [...seen];
 }
 
 function millis(iso: string): number {

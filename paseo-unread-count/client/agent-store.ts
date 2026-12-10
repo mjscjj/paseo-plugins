@@ -17,6 +17,8 @@ export interface StoreSnapshot {
 
 interface HostEntry extends HostState {
   agents: Map<string, AgentData>;
+  /** 会话 → 它派出去还在跑的子 Agent（id → 叫什么）。 */
+  subagents: Map<string, Map<string, string>>;
   dispose(): void;
 }
 
@@ -35,20 +37,28 @@ function flush() {
   if (timer) clearTimeout(timer);
   timer = null;
   snapshot = {
-    agents: [...hosts.values()].flatMap((host) => [...host.agents.values()]),
+    agents: [...hosts.values()].flatMap((host) => [...host.agents.values()].map((agent) => withSubagents(agent, host))),
     hosts: Object.fromEntries([...hosts].map(([id, { status, error }]) => [id, { status, error }])),
   };
   for (const listener of listeners) listener();
 }
 
+function withSubagents(agent: AgentData, host: HostEntry): AgentData {
+  const running = host.subagents.get(agent.id);
+  // 会话关了，它派出去的也跟着没了。
+  return running?.size && agent.status !== "closed" ? { ...agent, subagents: [...running.values()] } : agent;
+}
+
 function connect(hostId: string) {
-  const entry: HostEntry = { status: "loading", error: null, agents: new Map(), dispose: () => {} };
+  const entry: HostEntry = { status: "loading", error: null, agents: new Map(), subagents: new Map(), dispose: () => {} };
   hosts.set(hostId, entry);
   let live = true;
   let release = () => {};
+  let releaseSubagents = () => {};
   entry.dispose = () => {
     live = false;
     release();
+    releaseSubagents();
   };
   const fail = (error: unknown) => {
     if (!live) return;
@@ -96,6 +106,30 @@ function connect(hostId: string) {
       error: fail,
     });
   })().catch(fail);
+
+  // 子 Agent 只有变化时的通知，没有现成的列表；在跑的每用一次工具都会再通知一次，所以中途连上也很快能知道。
+  const subagents = getPaseoClient(hostId).observeEvents(["agent.provider_subagents.update"]);
+  releaseSubagents = () => void subagents.release().catch(() => {});
+  subagents.subscribe({
+    // 断线的时候可能漏了「跑完」，重连后重新记。
+    snapshot: () => {
+      entry.subagents.clear();
+      changed();
+    },
+    update: (message) => {
+      if (message.type !== "agent.provider_subagents.update" || message.payload.kind === "timeline") return;
+      const update = message.payload;
+      const [parentId, id] =
+        update.kind === "upsert" ? [update.subagent.parentAgentId, update.subagent.id] : [update.parentAgentId, update.subagentId];
+      const running = entry.subagents.get(parentId) ?? new Map<string, string>();
+      entry.subagents.set(parentId, running);
+      if (update.kind === "upsert" && update.subagent.status === "running") {
+        running.set(id, update.subagent.description || update.subagent.title || "没写名字");
+      } else running.delete(id);
+      changed();
+    },
+    error: () => {},
+  });
 }
 
 const PAGE = 200;
@@ -128,6 +162,8 @@ function toAgentData(hostId: string, agent: PaseoAgent): AgentData {
     pendingPermissions: agent.pendingPermissions,
     metadata: agent.metadata ?? {},
     usage: used && max ? { used, max } : null,
+    subagents: [],
+    background: agent.backgroundWork?.count ?? 0,
     parentKey: parentId ? agentKey(agent.labels["paseo.parent-server-id"] ?? hostId, parentId) : null,
   };
 }

@@ -22,6 +22,7 @@ import {
   isActive,
   isPutBack,
   isRecent,
+  isWorking,
   keyOf,
   matches,
   titleOf,
@@ -137,7 +138,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const latest = useRef({ agents, archive });
   latest.current = { agents, archive };
   const onArchive = useCallback((target: AgentData) => {
-    const running = latest.current.agents.some((item) => isActive(item) && (item === target || item.parentKey === keyOf(target)));
+    const running = latest.current.agents.some((item) => isWorking(item) && (item === target || item.parentKey === keyOf(target)));
     if (running) setArchiving(target);
     else latest.current.archive(target);
   }, []);

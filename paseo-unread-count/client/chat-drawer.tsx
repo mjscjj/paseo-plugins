@@ -2,7 +2,7 @@ import { AgentChat, Icon, ScrollView, useToast } from "@getpaseo/plugin/client/u
 import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { createSibling, discardIfBlank, messageOf } from "./agent-store.ts";
-import { type AgentData, type CardPlace, isActive, keyOf, titleOf } from "./board-model.ts";
+import { type AgentData, type CardPlace, isWorking, keyOf, titleOf } from "./board-model.ts";
 import { Button, Label, TinyButton, useBusy, useColors } from "./ui-bits.tsx";
 
 /**
@@ -93,7 +93,7 @@ function Tab({ agent, selected, onPress, onArchive }: { agent: AgentData; select
   const [icon, tint] =
     agent.pendingPermissions.length > 0
       ? ["BellRing", colors.statusWarning]
-      : isActive(agent)
+      : isWorking(agent)
         ? ["LoaderCircle", colors.accent]
         : agent.status === "error"
           ? ["CircleAlert", colors.statusDanger]
