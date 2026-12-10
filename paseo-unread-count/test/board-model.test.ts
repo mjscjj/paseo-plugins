@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   type AgentData,
   buildCards,
+  contextPercent,
   dragColumns,
   groupCards,
   groupDays,
@@ -12,6 +13,7 @@ import {
   timeText,
   toBoard,
 } from "../client/board-model.ts";
+import { CONTEXT_KEY, REVIEW_KEY } from "../shared/marks.ts";
 
 const T0 = "2026-12-10T08:00:00.000Z";
 const T1 = "2026-12-10T09:00:00.000Z";
@@ -22,7 +24,7 @@ function agent(id: string, patch: Partial<AgentData> = {}): AgentData {
   return {
     id, hostId: "h1", title: id, status: "idle", provider: "claude", model: "m", modeId: null, thinkingOptionId: null,
     workspaceId: "w", createdAt: T0, updatedAt: T0, lastUserMessageAt: T0, requiresAttention: false, attentionReason: null,
-    attentionTimestamp: null, lastError: null, pendingPermissions: [], metadata: {}, parentKey: null, ...patch,
+    attentionTimestamp: null, lastError: null, pendingPermissions: [], metadata: {}, usage: null, parentKey: null, ...patch,
   };
 }
 const unseen = { requiresAttention: true, attentionReason: "finished" } as const;
@@ -126,6 +128,22 @@ test("按天分：新的一天在前，同一天里有事的在前", () => {
     groupDays(toBoard(cards).review, now).map((day) => [day.label, day.cards.map((card) => card.agent.id).join("")]),
     [["今天", "cb"], ["昨天", "a"], ["12月8日 周二", "d"], ["2025年12月31日 周三", "e"]],
   );
+});
+
+test("手动放回等我验收：看过也留着，又发话就作废，在跑的不算", () => {
+  const back = { metadata: { [REVIEW_KEY]: { turn: T0 } } };
+  assert.equal(columnOf(agent("a", back)), "review");
+  assert.equal(columnOf(agent("a", { ...back, lastUserMessageAt: T1 })), "done");
+  assert.equal(columnOf(agent("a", { ...back, status: "running" })), "running");
+  assert.equal(columnOf(agent("a", { metadata: { [REVIEW_KEY]: null } })), "done");
+});
+
+test("上下文用量：先用实时的，没有就用记下的", () => {
+  const saved = { metadata: { [CONTEXT_KEY]: { used: 920, max: 1000 } } };
+  assert.equal(contextPercent(agent("a", saved)), 92);
+  assert.equal(contextPercent(agent("a", { ...saved, usage: { used: 331, max: 1000 } })), 33);
+  assert.equal(contextPercent(agent("a", { usage: { used: 1, max: 1000 } })), 1);
+  assert.equal(contextPercent(agent("a")), null);
 });
 
 test("分组：同项目挨着，先后跟着卡片顺序", () => {

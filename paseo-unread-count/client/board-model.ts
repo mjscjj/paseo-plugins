@@ -1,3 +1,4 @@
+import { CONTEXT_KEY, REVIEW_KEY } from "../shared/marks.ts";
 import type { AgentPermissionRequest } from "./paseo-types.ts";
 
 /** 看板的全部判断都在这里，不碰界面，方便测。 */
@@ -25,8 +26,15 @@ export interface AgentData {
   lastError: string | null;
   pendingPermissions: readonly AgentPermissionRequest[];
   metadata: Readonly<Record<string, unknown>>;
+  /** 会话开着时 Paseo 给的上下文用量。 */
+  usage: ContextUsage | null;
   /** 父会话的 key；顶层会话为 null。 */
   parentKey: string | null;
+}
+
+export interface ContextUsage {
+  used: number;
+  max: number;
 }
 
 /** 要让人知道的事。 */
@@ -104,7 +112,7 @@ function toCard(agent: AgentData, children: readonly AgentData[], parent: AgentD
   // 验收就是看没看，直接用 Paseo 自己的未看标记：打开会话后由 Paseo 清掉。
   // 子会话的结果归主会话收，没人会逐个点开，跑完就算完成。
   const unseen = agent.requiresAttention && agent.parentKey === null;
-  let column: ColumnId = active ? "running" : unseen ? "review" : "done";
+  let column: ColumnId = active ? "running" : unseen || isPutBack(agent) ? "review" : "done";
   let alert: Alert | null = null;
   if (asking) {
     column = "running";
@@ -116,6 +124,19 @@ function toCard(agent: AgentData, children: readonly AgentData[], parent: AgentD
     alert = { kind: "error", text: firstLine(agent.lastError) || "会话停下了", agentKey: key };
   }
   return { key, agent, children, parent, column, alert };
+}
+
+/** 手动放回等我验收的；之后又发了话就不算了。 */
+export function isPutBack(agent: AgentData): boolean {
+  const mark = agent.metadata[REVIEW_KEY] as { turn?: unknown } | null | undefined;
+  return mark?.turn === agent.lastUserMessageAt;
+}
+
+/** 上下文用了百分之几；没跑过的、Paseo 没给数的是 null。 */
+export function contextPercent(agent: AgentData): number | null {
+  const usage = agent.usage ?? (agent.metadata[CONTEXT_KEY] as Partial<ContextUsage> | null | undefined);
+  if (!usage?.used || !usage.max) return null;
+  return Math.min(100, Math.max(1, Math.round((usage.used / usage.max) * 100)));
 }
 
 /** 新的一天在前；同一天里有事的在前，再看发话时间。不看 updatedAt，点开看一眼它就会变。 */

@@ -1,5 +1,5 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useRef, useState } from "react";
 import { PanResponder, Pressable, View, type ViewStyle } from "react-native";
 import { COLUMN_IDS, type ColumnId, dragColumns, STRIP } from "./board-model.ts";
 import { Label, useColors } from "./ui-bits.tsx";
@@ -11,17 +11,23 @@ export function Columns({
   widths,
   onChange,
   strip,
+  columns,
+  over,
   children,
 }: {
   /** 各列的相对宽度，0 是收起。 */
   widths: readonly number[];
   onChange(widths: number[]): void;
   strip(id: ColumnId): { icon: string; title: string; count: number };
+  columns: RefObject<Partial<Record<ColumnId, View | null>>>;
+  /** 正把卡片拖到哪一列上面。 */
+  over: ColumnId | null;
   /** collapse 为 undefined 时不能再收了：至少留一列。 */
   children(id: ColumnId, collapse?: () => void): ReactNode;
 }) {
   const total = useRef(0);
   const [dragged, setDragged] = useState<number[] | null>(null);
+  const colors = useColors();
   const current = dragged ?? widths;
   const open = current.filter((width) => width > 0);
   const average = open.reduce((sum, width) => sum + width, 0) / open.length;
@@ -51,13 +57,24 @@ export function Columns({
               }}
             />
           ) : null}
-          {current[index]! > 0 ? (
-            <View style={{ flexGrow: current[index]!, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0 }}>
-              {children(id, open.length > 1 ? () => set(index, 0) : undefined)}
-            </View>
-          ) : (
-            <Strip {...strip(id)} onPress={() => set(index, average)} />
-          )}
+          <View
+            ref={(view) => {
+              columns.current[id] = view;
+            }}
+            collapsable={false}
+            style={{
+              minHeight: 0,
+              borderRadius: 10,
+              ...(current[index]! > 0 ? { flexGrow: current[index]!, flexShrink: 1, flexBasis: 0, minWidth: 0 } : null),
+              ...(over === id ? { backgroundColor: colors.surface2 } : null),
+            }}
+          >
+            {current[index]! > 0 ? (
+              children(id, open.length > 1 ? () => set(index, 0) : undefined)
+            ) : (
+              <Strip {...strip(id)} onPress={() => set(index, average)} />
+            )}
+          </View>
         </Fragment>
       ))}
     </View>
@@ -97,7 +114,7 @@ function Handle(props: {
       accessibilityLabel="拖动调整列宽"
       testID="board-resize"
       // 网页和桌面端的鼠标样式，RN 的类型里没有。
-      style={{ width: HANDLE, alignItems: "center", cursor: "col-resize", userSelect: "none" } as unknown as ViewStyle}
+      style={{ width: HANDLE, alignItems: "center", cursor: "col-resize" } as unknown as ViewStyle}
     >
       <View style={{ flex: 1, width: active ? 2 : 1, backgroundColor: active ? colors.accent : colors.border }} />
     </View>
@@ -111,7 +128,7 @@ function Strip({ icon, title, count, onPress }: { icon: string; title: string; c
       accessibilityRole="button"
       accessibilityLabel={`展开${title}`}
       onPress={onPress}
-      style={{ width: STRIP, alignItems: "center", gap: 8, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.surface1 }}
+      style={{ flex: 1, width: STRIP, alignItems: "center", gap: 8, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.surface1 }}
     >
       <Icon name={icon} size={14} color={colors.foregroundMuted} />
       <Label weight="600" color="foregroundMuted">

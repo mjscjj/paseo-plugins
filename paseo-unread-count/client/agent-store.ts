@@ -1,5 +1,6 @@
 import { getPaseoClient, useHosts } from "@getpaseo/plugin/client";
 import { useEffect, useSyncExternalStore } from "react";
+import { REVIEW_KEY } from "../shared/marks.ts";
 import { type AgentData, agentKey, isBlank } from "./board-model.ts";
 import type { AgentPage, PaseoAgent, PaseoApi } from "./paseo-types.ts";
 
@@ -104,6 +105,7 @@ function isShown(agent: PaseoAgent): boolean {
 }
 
 function toAgentData(hostId: string, agent: PaseoAgent): AgentData {
+  const { contextWindowUsedTokens: used, contextWindowMaxTokens: max } = agent.lastUsage ?? {};
   const parentId = agent.labels["paseo.parent-agent-id"];
   return {
     id: agent.id,
@@ -124,6 +126,7 @@ function toAgentData(hostId: string, agent: PaseoAgent): AgentData {
     lastError: agent.lastError ?? null,
     pendingPermissions: agent.pendingPermissions,
     metadata: agent.metadata ?? {},
+    usage: used && max ? { used, max } : null,
     parentKey: parentId ? agentKey(agent.labels["paseo.parent-server-id"] ?? hostId, parentId) : null,
   };
 }
@@ -175,6 +178,27 @@ function getSnapshot() {
 }
 
 // ── 操作 ────────────────────────────────────────────
+
+/** 手动放回等我验收，或者撤掉。先改界面再发请求；失败就改回去，并把错误抛给调用的地方提示。 */
+export async function putBack(agent: AgentData, on: boolean) {
+  const mark = on ? { turn: agent.lastUserMessageAt } : null;
+  const before = agent.metadata[REVIEW_KEY] ?? null;
+  patchMark(agent, mark);
+  try {
+    await getPaseoClient(agent.hostId).agents.ref(agent.id).setMetadata({ [REVIEW_KEY]: mark });
+  } catch (error) {
+    patchMark(agent, before);
+    throw error;
+  }
+}
+
+function patchMark(agent: AgentData, mark: unknown) {
+  const agents = hosts.get(agent.hostId)?.agents;
+  const current = agents?.get(agent.id);
+  if (!agents || !current) return;
+  agents.set(agent.id, { ...current, metadata: { ...current.metadata, [REVIEW_KEY]: mark } });
+  changed(true);
+}
 
 /** 在同一个工作区里再开一个会话，模型和权限模式跟着现在这个走。返回新会话的 key。 */
 export async function createSibling(agent: AgentData): Promise<string> {

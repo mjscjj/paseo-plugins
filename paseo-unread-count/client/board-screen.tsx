@@ -1,8 +1,8 @@
 import { type PluginScreenProps, useHosts } from "@getpaseo/plugin/client";
-import { AgentChat, Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { AgentChat, Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Pressable, View } from "react-native";
-import { retryHost, type StoreSnapshot } from "./agent-store.ts";
+import { messageOf, putBack, retryHost, type StoreSnapshot } from "./agent-store.ts";
 import {
   ALERT_KINDS,
   ALERT_LABELS,
@@ -18,12 +18,14 @@ import {
   groupCards,
   groupDays,
   isActive,
+  isPutBack,
   isRecent,
   keyOf,
   matches,
   toBoard,
 } from "./board-model.ts";
 import { ALERT_COLORS, CardView } from "./card.tsx";
+import { CardDragArea } from "./card-drag.tsx";
 import { ChatDrawer } from "./chat-drawer.tsx";
 import { Columns } from "./columns.tsx";
 import { Filters, type Option } from "./filters.tsx";
@@ -75,22 +77,38 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
 
   // 选中哪个会话用页面内状态，不用 openScreen 的参数：每调一次 openScreen，App 就多叠一层看板页面。
   const [selected, setSelected] = useState(takeSavedSelection);
-  const [left, setLeft] = useState<string | null>(null);
+  const [toSee, setToSee] = useState<readonly string[]>([]);
   const select = useCallback(
     (key: string | null) => {
-      setLeft(selected);
+      if (selected !== null) setToSee((keys) => [...keys, selected]);
       setSelected(key);
     },
     [selected],
   );
   const agent = agents.find((item) => keyOf(item) === selected) ?? null;
   const card = agent && (cards.find((item) => item.agent === agent || item.children.includes(agent)) ?? null);
-  const leftUnseen =
-    left === selected ? null : agents.find((item) => keyOf(item) === left && item.requiresAttention && !isActive(item));
+  // 离开了浮层、或者拖进已完成，Paseo 的未看标记却还在的。
+  const unseen = agents.filter(
+    (item) => toSee.includes(keyOf(item)) && keyOf(item) !== selected && item.requiresAttention && !isActive(item),
+  );
   // 清掉了就不再盯着它，不然它下次跑完会被直接当成看过。
   useEffect(() => {
-    if (left !== null && !leftUnseen) setLeft(null);
-  }, [left, leftUnseen]);
+    if (toSee.length > unseen.length) setToSee(unseen.map(keyOf));
+  }, [toSee, unseen]);
+
+  const toast = useToast();
+  const moveCard = (moving: Card, to: ColumnId) => {
+    const marked = to === "review" || isPutBack(moving.agent) ? putBack(moving.agent, to === "review") : null;
+    marked?.catch((error) => toast.error(`没放过去：${messageOf(error)}`));
+    if (to === "done") setToSee((keys) => [...keys, moving.key]);
+  };
+  const holdCard = (held: Card) => {
+    const to = held.column === "done" ? "review" : "done";
+    moveCard(held, to);
+    toast.show(`已放到「${COLUMNS[to].title}」`);
+  };
+  const columns = useRef<Partial<Record<ColumnId, View | null>>>({});
+  const [over, setOver] = useState<ColumnId | null>(null);
   const showingChat = compact && agent !== null;
   useEffect(() => {
     if (!showingChat || platform !== "android") return;
@@ -147,18 +165,24 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
             {compact ? <Tabs board={board} current={tab} onPick={setTab} /> : null}
           </View>
           {compact ? (
-            <ColumnView key={tab} id={tab} cards={board[tab]} bare {...shared} />
+            <ColumnView key={tab} id={tab} cards={board[tab]} bare onHold={holdCard} {...shared} />
           ) : (
-            <Columns
-              widths={view.widths}
-              onChange={(widths) => setView({ widths })}
-              strip={(id) => ({ icon: COLUMNS[id].icon, title: COLUMNS[id].title, count: board[id].length })}
-            >
-              {(id, collapse) => <ColumnView id={id} cards={board[id]} onCollapse={collapse} {...shared} />}
-            </Columns>
+            <CardDragArea columns={columns} onOver={setOver} onDrop={moveCard}>
+              <Columns
+                widths={view.widths}
+                onChange={(widths) => setView({ widths })}
+                strip={(id) => ({ icon: COLUMNS[id].icon, title: COLUMNS[id].title, count: board[id].length })}
+                columns={columns}
+                over={over}
+              >
+                {(id, collapse) => <ColumnView id={id} cards={board[id]} onCollapse={collapse} {...shared} />}
+              </Columns>
+            </CardDragArea>
           )}
         </View>
-        {leftUnseen ? <MarkSeen key={left} agent={leftUnseen} /> : null}
+        {unseen.map((item) => (
+          <MarkSeen key={keyOf(item)} agent={item} />
+        ))}
         {drawer ? (
           <View
             style={{
@@ -188,7 +212,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
 
 /**
  * Paseo 只在打开会话那一刻清未看标记，开着浮层等它跑完不算看过；插件又没有清标记的接口。
- * 所以离开浮层时标记还在的话，在看不见的地方再打开一次，让 Paseo 自己清掉。
+ * 所以离开浮层时标记还在的话（或者没看就拖进已完成），在看不见的地方再打开一次，让 Paseo 自己清掉。
  */
 function MarkSeen({ agent }: { agent: AgentData }) {
   return (
@@ -271,6 +295,7 @@ function ColumnView({
   loading,
   searching,
   onOpen,
+  onHold,
 }: {
   id: ColumnId;
   cards: readonly Card[];
@@ -285,6 +310,7 @@ function ColumnView({
   loading: boolean;
   searching: boolean;
   onOpen(agentKey: string): void;
+  onHold?: (card: Card) => void;
 }) {
   const colors = useColors();
   const [limit, setLimit] = useState(PAGE);
@@ -295,7 +321,7 @@ function ColumnView({
   let room = limit;
   const { title, icon, empty } = COLUMNS[id];
   const cardView = (card: Card, where: string) => (
-    <CardView key={card.key} card={card} where={where} selected={card.key === selectedKey} now={now} onOpen={onOpen} />
+    <CardView key={card.key} card={card} where={where} selected={card.key === selectedKey} now={now} onOpen={onOpen} onHold={onHold} />
   );
   return (
     <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} testID={`board-column-${id}`}>
