@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   type AgentData,
   buildCards,
+  isRecent,
   matches,
   sidebarLabel,
   timeText,
@@ -17,7 +18,7 @@ const shell = { id: "r1", provider: "claude", name: "Bash", kind: "tool", detail
 function agent(id: string, patch: Partial<AgentData> = {}): AgentData {
   return {
     id, hostId: "h1", title: id, status: "idle", provider: "claude", model: "m", modeId: null, thinkingOptionId: null,
-    workspaceId: "w", createdAt: T0, lastUserMessageAt: T0, requiresAttention: false, attentionReason: null,
+    workspaceId: "w", createdAt: T0, updatedAt: T0, lastUserMessageAt: T0, requiresAttention: false, attentionReason: null,
     attentionTimestamp: null, lastError: null, pendingPermissions: [], metadata: {}, parentKey: null, ...patch,
   };
 }
@@ -102,6 +103,13 @@ test("时间", () => {
   assert.equal(timeText(cardOf(agent("a")), NOW), "");
   assert.equal(timeText(cardOf(agent("a", { status: "running" })), Date.parse(T0) + 59_000), "刚开始");
   assert.equal(timeText(cardOf(agent("a", { status: "running" })), Date.parse(T0) + 3 * 86_400_000), "跑了 3 天");
+});
+
+test("最近 3 天动过的才算新，子会话动过也算", () => {
+  const old = { updatedAt: "2026-12-07T09:00:00.000Z" };
+  assert.ok(isRecent(cardOf(agent("a")), NOW));
+  assert.ok(!isRecent(cardOf(agent("a", old)), NOW));
+  assert.ok(isRecent(cardOf(agent("a", old), agent("c", { parentKey: "h1/a" })), NOW));
 });
 
 test("筛选：标题、子会话标题、项目、机器都能搜", () => {

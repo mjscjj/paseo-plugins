@@ -116,6 +116,7 @@ function toAgentData(hostId: string, agent: PaseoAgent): AgentData {
     thinkingOptionId: agent.thinkingOptionId ?? null,
     workspaceId: agent.workspaceId ?? null,
     createdAt: agent.createdAt,
+    updatedAt: agent.updatedAt,
     lastUserMessageAt: agent.lastUserMessageAt,
     requiresAttention: agent.requiresAttention ?? false,
     attentionReason: agent.attentionReason ?? null,

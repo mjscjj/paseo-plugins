@@ -28,7 +28,8 @@ export const CardView = memo(function CardView({
   const colors = useColors();
   const { agent, alert } = card;
   const open = () => onOpen(alert?.agentKey ?? card.key);
-  const details = [place.project, showHost ? place.host : null, timeText(card, now)].filter(Boolean).join(" · ");
+  const where = [place.project, place.workspace, showHost ? place.host : null].filter(Boolean).join(" · ");
+  const time = timeText(card, now);
   return (
     <View
       testID={`board-card-${agent.id}`}
@@ -52,9 +53,16 @@ export const CardView = memo(function CardView({
             {`${ALERT_LABELS[alert.kind]}：${alert.text}`}
           </Label>
         ) : null}
-        <Label size={11} color="foregroundMuted" lines={1}>
-          {details}
-        </Label>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
+            {where}
+          </Label>
+          {time ? (
+            <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>
+              {time}
+            </Label>
+          ) : null}
+        </View>
       </Pressable>
       <Button tone="ghost" icon="MessageSquare" hint="打开聊天" onPress={open} />
     </View>

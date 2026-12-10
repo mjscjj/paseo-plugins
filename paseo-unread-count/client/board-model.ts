@@ -17,6 +17,7 @@ export interface AgentData {
   thinkingOptionId: string | null;
   workspaceId: string | null;
   createdAt: string;
+  updatedAt: string;
   lastUserMessageAt: string | null;
   requiresAttention: boolean;
   attentionReason: "finished" | "error" | "permission" | null;
@@ -117,6 +118,13 @@ export function toBoard(cards: readonly Card[]): Board {
   for (const card of cards) board[card.column].push(card);
   for (const id of COLUMN_IDS) board[id].sort((a, b) => alertRank(a) - alertRank(b) || millis(startedAt(b.agent)) - millis(startedAt(a.agent)));
   return board;
+}
+
+const RECENT_MS = 3 * 86_400_000;
+
+/** 最近 3 天动过。看一眼也算动过，所以刚看完的旧会话不会马上被收起来。 */
+export function isRecent(card: Card, now: number): boolean {
+  return [card.agent, ...card.children].some((agent) => now - millis(agent.updatedAt) < RECENT_MS);
 }
 
 export function alertsOf(cards: readonly Card[], kind: Alert["kind"]): Card[] {

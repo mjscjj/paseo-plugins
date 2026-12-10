@@ -16,6 +16,7 @@ import {
   type ColumnId,
   type Filter,
   isActive,
+  isRecent,
   keyOf,
   matches,
   toBoard,
@@ -99,7 +100,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
     (host) => host.status === "online" && (hostStates[host.serverId]?.status ?? "loading") === "loading",
   );
   const [tab, setTab] = useState<ColumnId>("running");
-  const shared = { placeOf, now, showHost: hosts.length > 1, selectedKey: card?.key ?? null, loading, onOpen: select };
+  const shared = { placeOf, now, showHost: hosts.length > 1, selectedKey: card?.key ?? null, loading, searching: filter.text.trim() !== "", onOpen: select };
 
   const drawer = agent ? (
     <ChatDrawer
@@ -250,6 +251,7 @@ function ColumnView({
   showHost,
   selectedKey,
   loading,
+  searching,
   onOpen,
 }: {
   id: ColumnId;
@@ -261,10 +263,15 @@ function ColumnView({
   showHost: boolean;
   selectedKey: string | null;
   loading: boolean;
+  searching: boolean;
   onOpen(agentKey: string): void;
 }) {
   const colors = useColors();
   const [limit, setLimit] = useState(PAGE);
+  // 已完成只摆最近 3 天的，更早的收起来；搜索时全都找。
+  const [showOld, setShowOld] = useState(false);
+  const shown = id === "done" && !showOld && !searching ? cards.filter((card) => isRecent(card, now)) : cards;
+  const folded = cards.length - shown.length;
   const { title, icon, empty } = COLUMNS[id];
   return (
     <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} testID={`board-column-${id}`}>
@@ -280,7 +287,7 @@ function ColumnView({
         </View>
       )}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 24, paddingHorizontal: bare ? 12 : 0 }}>
-        {cards.slice(0, limit).map((card) => (
+        {shown.slice(0, limit).map((card) => (
           <CardView
             key={card.key}
             card={card}
@@ -291,8 +298,10 @@ function ColumnView({
             onOpen={onOpen}
           />
         ))}
-        {cards.length > limit ? (
-          <Button label={`还有 ${cards.length - limit} 个，再显示一些`} onPress={() => setLimit(limit + PAGE)} />
+        {shown.length > limit ? (
+          <Button label={`还有 ${shown.length - limit} 个，再显示一些`} onPress={() => setLimit(limit + PAGE)} />
+        ) : folded > 0 ? (
+          <Button label={`显示 3 天前的 ${folded} 个`} onPress={() => setShowOld(true)} />
         ) : null}
         {cards.length === 0 ? (
           <Label color="foregroundMuted" style={{ paddingVertical: 16, textAlign: "center" }}>
