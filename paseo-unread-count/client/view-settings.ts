@@ -15,6 +15,8 @@ const viewSettings = defineSettings({
     widths: z.array(z.number()).default([1, 1, 1, 0]),
     highlight: z.array(z.enum(PLACE_KINDS)).default(["host"]),
     plain: z.array(z.enum(PLACE_KINDS)).default([]),
+    excludedHosts: z.array(z.string()).default([]),
+    excludedProjects: z.array(z.string()).default([]),
   }),
 });
 export interface View {
@@ -26,9 +28,12 @@ export interface View {
   highlight: PlaceKind[];
   /** 其中不上颜色、用灰底的。 */
   plain: PlaceKind[];
+  /** 排除的机器（serverId）和项目（名字），看板、侧边栏的数字和提醒都当它们不存在。 */
+  excludedHosts: string[];
+  excludedProjects: string[];
 }
 
-const DEFAULT: View = { showChildren: false, grouped: false, widths: [1, 1, 1, 0], highlight: ["host"], plain: [] };
+const DEFAULT: View = { showChildren: false, grouped: false, widths: [1, 1, 1, 0], highlight: ["host"], plain: [], excludedHosts: [], excludedProjects: [] };
 
 export function useView(): [View, (patch: Partial<View>) => void] {
   const settings = useSettings(viewSettings);

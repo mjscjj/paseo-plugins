@@ -2,18 +2,20 @@ import {
   type PluginSidebarItemProps,
   type PluginWorkspaceRowBadgeItemProps,
   useAgents,
-  useHosts,
 } from "@getpaseo/plugin/client";
 import { SidebarRow, WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
+import { useMachines } from "./hosts.ts";
 import { useBoard, usePlaces } from "./use-board.ts";
 import { BOARD_SCREEN_ID } from "./board-screen.tsx";
 import { sidebarLabel } from "./board-model.ts";
 import { agentUnreadKind } from "./rules.ts";
 import { useNow } from "./ui-bits.tsx";
+import { useView } from "./view-settings.ts";
 
 /** 侧边栏最上面一行：看板入口，有要批准、出错、等待重试的就写在上面。 */
 export function BoardSidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
-  const { cards } = useBoard(usePlaces(useHosts()), useNow());
+  const [view] = useView();
+  const { cards } = useBoard(usePlaces(useMachines(), view), useNow());
   return (
     <SidebarRow
       icon={cards.some((card) => card.alert) ? "BellRing" : "SquareKanban"}

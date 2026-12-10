@@ -1,4 +1,4 @@
-import { type PluginScreenProps, useHosts } from "@getpaseo/plugin/client";
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { AgentChat, Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Pressable, View } from "react-native";
@@ -33,6 +33,7 @@ import { CardDragArea } from "./card-drag.tsx";
 import { ChatDrawer } from "./chat-drawer.tsx";
 import { Columns } from "./columns.tsx";
 import { Filters, type Option } from "./filters.tsx";
+import { type Host, useMachines } from "./hosts.ts";
 import { RenameDialog } from "./rename.tsx";
 import { type Tag, tagger } from "./tags.tsx";
 import { Button, ColorsProvider, Dialog, Label, useColors, useNow } from "./ui-bits.tsx";
@@ -61,18 +62,19 @@ function takeSavedSelection(): string | null {
 
 export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const { compact, platform } = layout;
-  const hosts = useHosts();
-  const places = usePlaces(hosts);
-  const now = useNow();
   const [view, setView] = useView();
+  const machines = useMachines();
+  const hosts = useMemo(() => machines.filter((host) => !view.excludedHosts.includes(host.serverId)), [machines, view.excludedHosts.join()]);
+  const places = usePlaces(machines, view);
+  const now = useNow();
   const { agents, cards, hostStates } = useBoard(places, now, view.showChildren);
   const [tab, setTab] = useState<ColumnId>("running");
   const { archived, loading: loadingArchived } = useArchived(hosts, agents.length, compact ? tab === "archived" : view.widths[3]! > 0);
   const archivedCards = useMemo(() => {
     // 刚被放回来的，归档列表还没来得及重读。
     const active = new Set(agents.map(keyOf));
-    return buildCards(archived.agents.filter((item) => !active.has(keyOf(item))), now, view.showChildren);
-  }, [archived, agents, now, view.showChildren]);
+    return buildCards(archived.agents.filter((item) => !active.has(keyOf(item)) && !view.excludedProjects.includes(archived.places.get(keyOf(item))?.project ?? "")), now, view.showChildren);
+  }, [archived, agents, now, view.showChildren, view.excludedProjects.join()]);
 
   const [filter, setFilterState] = useState(savedFilter);
   const setFilter = (next: Filter) => {
@@ -94,7 +96,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const showHost = hosts.length > 1;
   const highlight = view.highlight.filter((kind) => kind !== "host" || showHost);
   const tagsOf = useMemo(() => tagger([...places.values()], highlight, view.plain), [places, highlight.join(), view.plain.join()]);
-  const projects = useMemo(() => toOptions(cards.map((card) => placeOf(card.agent).project)), [cards, placeOf]);
+  const projects = useMemo(() => toOptions([...cards.map((card) => placeOf(card.agent).project), ...view.excludedProjects]), [cards, placeOf, view.excludedProjects.join()]);
 
   // 选中哪个会话用页面内状态，不用 openScreen 的参数：每调一次 openScreen，App 就多叠一层看板页面。
   const [selected, setSelected] = useState(takeSavedSelection);
@@ -201,12 +203,12 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
               filter={filter}
               onChange={setFilter}
               projects={projects}
-              hosts={hosts.map((host) => ({ value: host.serverId, label: host.label }))}
+              hosts={machines.map((host) => ({ value: host.serverId, label: host.label }))}
               view={view}
               onView={setView}
               compact={compact}
+              notices={<HostNotices hosts={hosts} states={hostStates} />}
             />
-            <HostNotices hosts={hosts} states={hostStates} />
             {compact ? <Tabs board={board} current={tab} onPick={setTab} /> : null}
           </View>
           {compact ? (
@@ -490,24 +492,31 @@ function Tabs({ board, current, onPick }: { board: Board; current: ColumnId; onP
   );
 }
 
-function HostNotices({ hosts, states }: { hosts: ReturnType<typeof useHosts>; states: StoreSnapshot["hosts"] }) {
+/** 没连上、没读出来的机器，收在一个小叹号里，点开看是哪几台。 */
+function HostNotices({ hosts, states }: { hosts: readonly Host[]; states: StoreSnapshot["hosts"] }) {
+  const colors = useColors();
+  const [open, setOpen] = useState(false);
   const offline = hosts.filter((host) => host.status !== "online");
   const failed = hosts.filter((host) => states[host.serverId]?.status === "error");
+  if (offline.length + failed.length === 0) return null;
   return (
     <>
-      {offline.length > 0 ? (
-        <Label size={11} color="foregroundMuted">
-          没连上：{offline.map((host) => host.label).join("、")}（这些机器的会话没显示）
-        </Label>
-      ) : null}
-      {failed.map((host) => (
-        <View key={host.serverId} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Label size={11} color="statusDanger" style={{ flexShrink: 1 }}>
-            {host.label} 的会话没读出来：{states[host.serverId]?.error}
-          </Label>
-          <Button compact label="重试" onPress={() => retryHost(host.serverId)} />
-        </View>
-      ))}
+      <Pressable accessibilityRole="button" accessibilityLabel="有机器没连上" hitSlop={6} onPress={() => setOpen(true)} style={{ padding: 6 }}>
+        <Icon name="CircleAlert" size={16} color={colors[failed.length > 0 ? "statusDanger" : "statusWarning"]} />
+      </Pressable>
+      <Dialog title="这些机器的会话没显示" open={open} onOpenChange={setOpen} style={{ padding: 16, gap: 10 }}>
+        {offline.map((host) => (
+          <Label key={host.serverId} size={13}>{`${host.label}：没连上`}</Label>
+        ))}
+        {failed.map((host) => (
+          <View key={host.serverId} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Label size={13} color="statusDanger" style={{ flexShrink: 1 }}>
+              {`${host.label}：没读出来，${states[host.serverId]?.error}`}
+            </Label>
+            <Button compact label="重试" onPress={() => retryHost(host.serverId)} />
+          </View>
+        ))}
+      </Dialog>
     </>
   );
 }
