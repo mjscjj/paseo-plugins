@@ -4,7 +4,7 @@ import { type StoreSnapshot, useAgentStore } from "./agent-store.ts";
 import { type AgentData, agentKey, buildCards, type Card, type CardPlace } from "./board-model.ts";
 
 /** 还在的会话和它们的卡片（没筛选过）。侧边栏和看板页共用。 */
-export function useBoard(places: ReadonlyMap<string, CardPlace>, now: number): {
+export function useBoard(places: ReadonlyMap<string, CardPlace>, now: number, showChildren = false): {
   agents: readonly AgentData[];
   cards: readonly Card[];
   hostStates: StoreSnapshot["hosts"];
@@ -15,7 +15,7 @@ export function useBoard(places: ReadonlyMap<string, CardPlace>, now: number): {
     () => all.filter((agent) => agent.workspaceId !== null && places.has(agentKey(agent.hostId, agent.workspaceId))),
     [all, places],
   );
-  const cards = useMemo(() => buildCards(agents, now), [agents, now]);
+  const cards = useMemo(() => buildCards(agents, now, showChildren), [agents, now, showChildren]);
   return { agents, cards, hostStates };
 }
 

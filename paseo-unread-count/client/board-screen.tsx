@@ -15,6 +15,7 @@ import {
   COLUMN_IDS,
   type ColumnId,
   type Filter,
+  groupCards,
   isActive,
   isRecent,
   keyOf,
@@ -23,9 +24,11 @@ import {
 } from "./board-model.ts";
 import { ALERT_COLORS, CardView } from "./card.tsx";
 import { ChatDrawer } from "./chat-drawer.tsx";
+import { Columns } from "./columns.tsx";
 import { Filters, type Option } from "./filters.tsx";
 import { Button, ColorsProvider, Label, useColors, useNow } from "./ui-bits.tsx";
 import { useBoard, usePlaces } from "./use-board.ts";
+import { useView } from "./view-settings.ts";
 
 export const BOARD_SCREEN_ID = "unread-overview";
 const COLUMNS: Record<ColumnId, { title: string; icon: string; empty: string }> = {
@@ -51,7 +54,8 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const hosts = useHosts();
   const places = usePlaces(hosts);
   const now = useNow();
-  const { agents, cards, hostStates } = useBoard(places, now);
+  const [view, setView] = useView();
+  const { agents, cards, hostStates } = useBoard(places, now, view.showChildren);
 
   const [filter, setFilterState] = useState(savedFilter);
   const setFilter = (next: Filter) => {
@@ -100,7 +104,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
     (host) => host.status === "online" && (hostStates[host.serverId]?.status ?? "loading") === "loading",
   );
   const [tab, setTab] = useState<ColumnId>("running");
-  const shared = { placeOf, now, showHost: hosts.length > 1, selectedKey: card?.key ?? null, loading, searching: filter.text.trim() !== "", onOpen: select };
+  const shared = { placeOf, now, grouped: view.grouped, showHost: hosts.length > 1, selectedKey: card?.key ?? null, loading, searching: filter.text.trim() !== "", onOpen: select };
 
   const drawer = agent ? (
     <ChatDrawer
@@ -134,6 +138,8 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
               onChange={setFilter}
               projects={projects}
               hosts={hosts.map((host) => ({ value: host.serverId, label: host.label }))}
+              view={view}
+              onView={setView}
               compact={compact}
             />
             <HostNotices hosts={hosts} states={hostStates} />
@@ -142,11 +148,13 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
           {compact ? (
             <ColumnView id={tab} cards={board[tab]} bare {...shared} />
           ) : (
-            <View style={{ flex: 1, minHeight: 0, flexDirection: "row", gap: 12, paddingHorizontal: 16 }}>
-              {COLUMN_IDS.map((id) => (
-                <ColumnView key={id} id={id} cards={board[id]} {...shared} />
-              ))}
-            </View>
+            <Columns
+              widths={view.widths}
+              onChange={(widths) => setView({ widths })}
+              strip={(id) => ({ icon: COLUMNS[id].icon, title: COLUMNS[id].title, count: board[id].length })}
+            >
+              {(id, collapse) => <ColumnView id={id} cards={board[id]} onCollapse={collapse} {...shared} />}
+            </Columns>
           )}
         </View>
         {leftUnseen ? <MarkSeen key={left} agent={leftUnseen} /> : null}
@@ -246,8 +254,10 @@ function ColumnView({
   id,
   cards,
   bare,
+  onCollapse,
   placeOf,
   now,
+  grouped,
   showHost,
   selectedKey,
   loading,
@@ -258,8 +268,10 @@ function ColumnView({
   cards: readonly Card[];
   /** 手机上列名已经在标签里，不再重复。 */
   bare?: boolean;
+  onCollapse?: () => void;
   placeOf(agent: AgentData): CardPlace;
   now: number;
+  grouped: boolean;
   showHost: boolean;
   selectedKey: string | null;
   loading: boolean;
@@ -273,31 +285,42 @@ function ColumnView({
   const shown = id === "done" && !showOld && !searching ? cards.filter((card) => isRecent(card, now)) : cards;
   const folded = cards.length - shown.length;
   const { title, icon, empty } = COLUMNS[id];
+  const cardView = (card: Card, where: string) => (
+    <CardView key={card.key} card={card} where={where} selected={card.key === selectedKey} now={now} onOpen={onOpen} />
+  );
   return (
     <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} testID={`board-column-${id}`}>
       {bare ? null : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, marginBottom: 6 }}>
           <Icon name={icon} size={14} color={colors.foregroundMuted} />
-          <Label size={13} weight="600">
+          <Label size={13} weight="600" lines={1} style={{ flexShrink: 1 }}>
             {title}
           </Label>
-          <Label size={12} color="foregroundMuted">
+          <Label size={12} color="foregroundMuted" style={{ flex: 1 }}>
             {cards.length}
           </Label>
+          {onCollapse ? <Button compact tone="ghost" icon="ChevronsRightLeft" hint={`缩小${title}`} onPress={onCollapse} /> : null}
         </View>
       )}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 24, paddingHorizontal: bare ? 12 : 0 }}>
-        {shown.slice(0, limit).map((card) => (
-          <CardView
-            key={card.key}
-            card={card}
-            place={placeOf(card.agent)}
-            showHost={showHost}
-            selected={card.key === selectedKey}
-            now={now}
-            onOpen={onOpen}
-          />
-        ))}
+        {grouped
+          ? groupCards(shown.slice(0, limit), placeOf, showHost).map((group) => (
+              <View key={`${group.project}\n${group.where}`} style={{ gap: 6, paddingBottom: 8 }}>
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  <Label weight="600" lines={1} style={{ flexShrink: 1 }}>
+                    {group.project}
+                  </Label>
+                  <Label color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
+                    {group.where}
+                  </Label>
+                </View>
+                {group.cards.map((card) => cardView(card, ""))}
+              </View>
+            ))
+          : shown.slice(0, limit).map((card) => {
+              const { project, workspace, host } = placeOf(card.agent);
+              return cardView(card, [project, workspace, showHost ? host : ""].filter(Boolean).join(" · "));
+            })}
         {shown.length > limit ? (
           <Button label={`还有 ${shown.length - limit} 个，再显示一些`} onPress={() => setLimit(limit + PAGE)} />
         ) : folded > 0 ? (

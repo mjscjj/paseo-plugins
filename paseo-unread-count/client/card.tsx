@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { type Alert, ALERT_LABELS, type Card, type CardPlace, timeText, titleOf } from "./board-model.ts";
+import { type Alert, ALERT_LABELS, type Card, timeText, titleOf } from "./board-model.ts";
 import { Button, type Colors, Label, useColors } from "./ui-bits.tsx";
 
 export const ALERT_COLORS: Record<Alert["kind"], keyof Colors> = {
@@ -12,23 +12,21 @@ export const ALERT_COLORS: Record<Alert["kind"], keyof Colors> = {
 /** 一张卡：标题、一行状态、聊天按钮。要批准、出错、等待重试的多一行醒目的说明。 */
 export const CardView = memo(function CardView({
   card,
-  place,
-  showHost,
+  where,
   selected,
   now,
   onOpen,
 }: {
   card: Card;
-  place: CardPlace;
-  showHost: boolean;
+  /** 在哪个项目、工作区；分了组就不用再写。 */
+  where: string;
   selected: boolean;
   now: number;
   onOpen(agentKey: string): void;
 }) {
   const colors = useColors();
-  const { agent, alert } = card;
+  const { agent, alert, parent } = card;
   const open = () => onOpen(alert?.agentKey ?? card.key);
-  const where = [place.project, place.workspace, showHost ? place.host : null].filter(Boolean).join(" · ");
   const time = timeText(card, now);
   return (
     <View
@@ -53,16 +51,25 @@ export const CardView = memo(function CardView({
             {`${ALERT_LABELS[alert.kind]}：${alert.text}`}
           </Label>
         ) : null}
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
-            {where}
+        {parent ? (
+          <Label size={11} color="foregroundMuted" lines={1}>
+            {`↳ 子 Agent，主会话：${titleOf(parent)}`}
           </Label>
-          {time ? (
-            <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>
-              {time}
-            </Label>
-          ) : null}
-        </View>
+        ) : null}
+        {where || time ? (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {where ? (
+              <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
+                {where}
+              </Label>
+            ) : null}
+            {time ? (
+              <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>
+                {time}
+              </Label>
+            ) : null}
+          </View>
+        ) : null}
       </Pressable>
       <Button tone="ghost" icon="MessageSquare" hint="打开聊天" onPress={open} />
     </View>

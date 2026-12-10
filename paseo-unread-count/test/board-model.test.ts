@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   type AgentData,
   buildCards,
+  dragColumns,
+  groupCards,
   isRecent,
   matches,
   sidebarLabel,
@@ -79,6 +81,40 @@ test("子会话并进主会话的卡片，孙辈等批准也提醒，点开就�
 test("主会话已归档：子会话在跑才露出来", () => {
   assert.equal(columnOf(agent("c", { parentKey: "h1/gone" })), undefined);
   assert.equal(columnOf(agent("c", { parentKey: "h1/gone", status: "running" })), "running");
+});
+
+test("打开「子 Agent」：各出各的卡，状态各算各的；跑完就算完成，不进等我验收", () => {
+  const family = [
+    agent("p"),
+    agent("c", { ...unseen, parentKey: "h1/p" }),
+    agent("g", { parentKey: "h1/c", status: "running", pendingPermissions: [shell] }),
+    agent("orphan", { parentKey: "h1/gone" }),
+  ];
+  const cards = buildCards(family, NOW, true);
+  assert.deepEqual(cards.map((card) => [card.key, card.column, card.parent?.id ?? null]), [
+    ["h1/p", "done", null],
+    ["h1/c", "done", "p"],
+    ["h1/g", "running", "c"],
+  ]);
+  assert.equal(cards[2]!.alert?.kind, "ask");
+});
+
+test("拖列宽：两列此消彼长，太窄就收起，收起的能拖开", () => {
+  assert.deepEqual(dragColumns([300, 300, 300], 0, 100), [400, 200, 300]);
+  assert.deepEqual(dragColumns([300, 300, 300], 1, -250), [300, 0, 550]);
+  assert.deepEqual(dragColumns([300, 300, 300], 0, 9999), [600, 0, 300]);
+  assert.deepEqual(dragColumns([40, 500, 300], 0, 20), [0, 480, 300]);
+  assert.deepEqual(dragColumns([40, 500, 300], 0, 160), [200, 340, 300]);
+});
+
+test("分组：同项目挨着，先后跟着卡片顺序", () => {
+  const cards = buildCards(["a", "b", "c", "d"].map((id) => agent(id, { workspaceId: id })), NOW);
+  const places: Record<string, [string, string]> = { a: ["web", "开发"], b: ["docs", "main"], c: ["web", "杂活"], d: ["web", "开发"] };
+  const placeOf = (item: AgentData) => ({ project: places[item.id]![0], workspace: places[item.id]![1], host: "dev1" });
+  assert.deepEqual(
+    groupCards(cards, placeOf, true).map((group) => [group.project, group.where, group.cards.map((card) => card.agent.id).join("")]),
+    [["web", "开发 · dev1", "ad"], ["web", "杂活 · dev1", "c"], ["docs", "main · dev1", "b"]],
+  );
 });
 
 test("不同主机上编号相同的会话不会混", () => {

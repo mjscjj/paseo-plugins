@@ -41,8 +41,10 @@ export const ALERT_KINDS: readonly Alert["kind"][] = ["ask", "error", "retry"];
 export interface Card {
   key: string;
   agent: AgentData;
-  /** 名下所有子会话（含孙辈），新的在前。 */
+  /** 并进这张卡的子会话（含孙辈），新的在前；子会话单独出卡时为空。 */
   children: readonly AgentData[];
+  /** 子会话单独出卡时，它的主会话。 */
+  parent: AgentData | null;
   column: ColumnId;
   alert: Alert | null;
 }
@@ -70,11 +72,12 @@ export function titleOf(agent: AgentData): string {
   return agent.title?.trim() || (isBlank(agent) ? "新会话" : `会话 ${agent.id.slice(0, 8)}`);
 }
 
-export function buildCards(agents: readonly AgentData[], now: number): Card[] {
+/** 子会话默认并进主会话的卡片；showChildren 时各出各的卡，状态也各算各的。 */
+export function buildCards(agents: readonly AgentData[], now: number, showChildren = false): Card[] {
   const byKey = new Map(agents.map((agent) => [keyOf(agent), agent]));
   const childrenOf = new Map<AgentData, AgentData[]>();
   for (const agent of agents) {
-    const root = rootOf(agent, byKey);
+    const root = showChildren ? agent : rootOf(agent, byKey);
     const children = childrenOf.get(root) ?? [];
     if (root !== agent) children.push(agent);
     childrenOf.set(root, children);
@@ -83,14 +86,15 @@ export function buildCards(agents: readonly AgentData[], now: number): Card[] {
   for (const [agent, children] of childrenOf) {
     if (isBlank(agent)) continue;
     children.sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
-    const card = toCard(agent, children, now);
+    const parent = agent.parentKey === null ? null : (byKey.get(agent.parentKey) ?? null);
+    const card = toCard(agent, children, parent, now);
     // 父会话已经归档的子会话：还在跑（含等批准）才值得露出来，否则是没人管的旧记录。
-    if (agent.parentKey === null || card.column === "running") cards.push(card);
+    if (agent.parentKey === null || parent || card.column === "running") cards.push(card);
   }
   return cards;
 }
 
-function toCard(agent: AgentData, children: readonly AgentData[], now: number): Card {
+function toCard(agent: AgentData, children: readonly AgentData[], parent: AgentData | null, now: number): Card {
   const key = keyOf(agent);
   const active = isActive(agent) || children.some(isActive);
   const asking = [agent, ...children].find((owner) => owner.pendingPermissions.length > 0);
@@ -98,7 +102,9 @@ function toCard(agent: AgentData, children: readonly AgentData[], now: number): 
   const failed = agent.status === "error" || agent.attentionReason === "error";
 
   // 验收就是看没看，直接用 Paseo 自己的未看标记：打开会话后由 Paseo 清掉。
-  let column: ColumnId = active ? "running" : agent.requiresAttention ? "review" : "done";
+  // 子会话的结果归主会话收，没人会逐个点开，跑完就算完成。
+  const unseen = agent.requiresAttention && agent.parentKey === null;
+  let column: ColumnId = active ? "running" : unseen ? "review" : "done";
   let alert: Alert | null = null;
   if (asking) {
     column = "running";
@@ -109,7 +115,7 @@ function toCard(agent: AgentData, children: readonly AgentData[], now: number): 
   } else if (column === "review" && failed) {
     alert = { kind: "error", text: firstLine(agent.lastError) || "会话停下了", agentKey: key };
   }
-  return { key, agent, children, column, alert };
+  return { key, agent, children, parent, column, alert };
 }
 
 /** 有事的排最上面；其余看发话时间，不看 updatedAt，点开看一眼它就会变。 */
@@ -118,6 +124,28 @@ export function toBoard(cards: readonly Card[]): Board {
   for (const card of cards) board[card.column].push(card);
   for (const id of COLUMN_IDS) board[id].sort((a, b) => alertRank(a) - alertRank(b) || millis(startedAt(b.agent)) - millis(startedAt(a.agent)));
   return board;
+}
+
+export interface CardGroup {
+  project: string;
+  /** 工作区名，有几台机器时带上机器名。 */
+  where: string;
+  cards: Card[];
+}
+
+/** 按项目、工作区分组。组的先后跟着卡片原来的顺序，同一个项目的挨在一起。 */
+export function groupCards(cards: readonly Card[], placeOf: (agent: AgentData) => CardPlace, showHost: boolean): CardGroup[] {
+  const projects = new Map<string, Map<string, CardGroup>>();
+  for (const card of cards) {
+    const { project, workspace, host } = placeOf(card.agent);
+    const where = [workspace, showHost ? host : ""].filter(Boolean).join(" · ");
+    const groups = projects.get(project) ?? new Map<string, CardGroup>();
+    projects.set(project, groups);
+    const group = groups.get(where) ?? { project, where, cards: [] };
+    groups.set(where, group);
+    group.cards.push(card);
+  }
+  return [...projects.values()].flatMap((groups) => [...groups.values()]);
 }
 
 const RECENT_MS = 3 * 86_400_000;
@@ -188,6 +216,23 @@ export function matches(card: Card, place: CardPlace, filter: Filter): boolean {
     .join(" ")
     .toLowerCase();
   return words.every((word) => haystack.includes(word));
+}
+
+// ── 列宽 ────────────────────────────────────────────
+
+/** 收起的列占多宽（像素）。 */
+export const STRIP = 40;
+/** 拖到比这还窄就收起。 */
+const NARROWEST = 80;
+
+/** 把第 index 列和它右边那列之间的分隔线拖动 dx；收进传出都是像素宽，传出的 0 是收起。 */
+export function dragColumns(pixels: readonly number[], index: number, dx: number): number[] {
+  const sum = pixels[index]! + pixels[index + 1]!;
+  const left = Math.min(Math.max(pixels[index]! + dx, 0), sum);
+  return pixels.map((width, i) => {
+    const next = i === index ? left : i === index + 1 ? sum - left : width;
+    return next < NARROWEST ? 0 : Math.round(next);
+  });
 }
 
 // ── 文字 ────────────────────────────────────────────

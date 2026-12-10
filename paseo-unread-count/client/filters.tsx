@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import type { Filter } from "./board-model.ts";
 import { Button, Label, useColors } from "./ui-bits.tsx";
+import type { View as BoardView } from "./view-settings.ts";
 
 export interface Option {
   value: string;
@@ -14,12 +15,16 @@ export function Filters({
   onChange,
   projects,
   hosts,
+  view,
+  onView,
   compact,
 }: {
   filter: Filter;
   onChange(filter: Filter): void;
   projects: readonly Option[];
   hosts: readonly Option[];
+  view: BoardView;
+  onView(patch: Partial<BoardView>): void;
   compact: boolean;
 }) {
   const colors = useColors();
@@ -59,7 +64,36 @@ export function Filters({
       {hosts.length > 1 || filter.hostId ? (
         <Picker title="机器" all="全部机器" icon="Server" value={filter.hostId} options={hosts} onChange={(hostId) => onChange({ ...filter, hostId })} />
       ) : null}
+      <Toggle label="子 Agent" on={view.showChildren} onChange={(showChildren) => onView({ showChildren })} />
+      <Toggle label="按工作区分组" on={view.grouped} onChange={(grouped) => onView({ grouped })} />
     </View>
+  );
+}
+
+function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange(on: boolean): void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      aria-checked={on}
+      onPress={() => onChange(!on)}
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 4 }}
+    >
+      <View
+        style={{
+          width: 28,
+          height: 16,
+          padding: 2,
+          borderRadius: 8,
+          alignItems: on ? "flex-end" : "flex-start",
+          backgroundColor: on ? colors.accent : colors.border,
+        }}
+      >
+        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: on ? colors.accentForeground : colors.foregroundMuted }} />
+      </View>
+      <Label color={on ? "foreground" : "foregroundMuted"}>{label}</Label>
+    </Pressable>
   );
 }
 
