@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { type AgentData, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, timeText, titleOf } from "./board-model.ts";
 import { useCardDrag } from "./card-drag.tsx";
+import { CompactAgent } from "./compact.tsx";
 import { ContextRing } from "./context-ring.tsx";
 import { Progress } from "./progress.tsx";
 import { type Tag, TagText } from "./tags.tsx";
@@ -107,7 +108,14 @@ export const CardView = memo(function CardView({
           ) : null}
           {working ? <Progress agent={working} /> : null}
         </View>
-        {percent === null ? null : <ContextRing percent={percent} />}
+        {percent === null ? null : (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            {agent.provider === "claude" && !agent.archivedAt ? (
+              <CompactAgent hostId={agent.hostId} agentId={agent.id} running={isActive(agent)} colors={colors} />
+            ) : null}
+            <ContextRing percent={percent} />
+          </View>
+        )}
       </Pressable>
     </View>
   );

@@ -417,13 +417,7 @@ function ColumnView({
           const visible = day.cards.slice(0, room);
           room -= visible.length;
           return visible.length === 0 ? null : (
-            <View key={day.label} style={{ gap: 8, paddingBottom: 8 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Label size={13} weight="600">
-                  {`${day.label} · ${day.cards.length}`}
-                </Label>
-                <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-              </View>
+            <View key={day.label} style={{ gap: 8, paddingBottom: 16 }}>
               {grouped
                 ? groupCards(visible, placeOf, showHost).map((group) => (
                     <View key={`${group.project}\n${group.where}`} style={{ gap: 6, paddingBottom: 4 }}>
@@ -439,6 +433,12 @@ function ColumnView({
                     </View>
                   ))
                 : visible.map(cardView)}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Label size={13} weight="600">
+                  {`${day.label} · ${day.cards.length}`}
+                </Label>
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+              </View>
             </View>
           );
         })}
