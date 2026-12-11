@@ -61,12 +61,10 @@ test("agent-tree: idle root with a running Paseo child is busy", async () => {
   assert.match(report.reason, /子 Agent「worker」运行中/);
 });
 
-test("agent-tree: idle child holding background work keeps the tree busy", async () => {
+test("agent-tree: an idle child's background scripts do not hold the queue", async () => {
   const root = agent("root");
-  const paseo = fakePaseo([root, child("c1", "root", { backgroundWork: { count: 1 } })]);
-  const report = await inspect(paseo, root);
-  assert.equal(report.busy, true);
-  assert.match(report.reason, /1 个后台任务/);
+  const paseo = fakePaseo([root, child("c1", "root", { backgroundWork: { count: 1 }, updatedAt: ago(60_000) })]);
+  assert.equal((await inspect(paseo, root)).busy, false);
 });
 
 test("agent-tree: running grandchild is found recursively", async () => {
@@ -93,11 +91,9 @@ test("agent-tree: a child that just finished waits for its finish notice", async
   assert.equal((await inspect(settled, root)).busy, false);
 });
 
-test("agent-tree: root background work (Claude background Task) keeps the tree busy", async () => {
-  const root = agent("root", { backgroundWork: { count: 1 } });
-  const report = await inspect(fakePaseo([root]), root);
-  assert.equal(report.busy, true);
-  assert.match(report.reason, /主 Agent有 1 个后台任务/);
+test("agent-tree: root background scripts and monitors do not hold the queue", async () => {
+  const root = agent("root", { backgroundWork: { count: 2, runningCount: 2 } });
+  assert.equal((await inspect(fakePaseo([root]), root)).busy, false);
 });
 
 test("agent-tree: errored and closed children do not block", async () => {

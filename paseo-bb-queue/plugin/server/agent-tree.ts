@@ -147,12 +147,6 @@ export class ProviderSubagentTracker {
   }
 }
 
-function backgroundRunning(node: TreeNodeSnapshot): number {
-  const work = node.backgroundWork;
-  if (!work) return 0;
-  return work.runningCount ?? work.count ?? 0;
-}
-
 function describe(node: TreeNodeSnapshot, isRoot: boolean): string {
   if (isRoot) return "主 Agent";
   const title = node.title?.trim();
@@ -173,10 +167,8 @@ export function nodeBusyReason(
   if ((node.pendingPermissions?.length ?? 0) > 0) {
     return `${who}等待权限确认`;
   }
-  const bg = backgroundRunning(node);
-  if (bg > 0) {
-    return `${who}有 ${bg} 个后台任务在跑`;
-  }
+  // 只等子 Agent。后台脚本、监视、定时任务（backgroundWork）不等：预览服务、等流水线这类可能挂几个小时。
+  // Paseo 已经把 Claude 的后台子 Agent 和工作流从 backgroundWork 里拿走，放在 tracker 跟踪的那条线上。
   if (tracker) {
     const sub = tracker.activity(node.id, options.recentActivityMs);
     if (sub.running > 0) return `${who}有 ${sub.running} 个子任务在跑`;
@@ -212,7 +204,8 @@ async function listChildren(paseo: PaseoApi, parentId: string): Promise<TreeNode
 
 /**
  * The root may take the next queued message only when it and every descendant are quiet:
- * not running, no pending permission, no background work, no running provider subagent,
+ * not running, no pending permission, no running provider subagent (background scripts,
+ * monitors and schedules do not count),
  * and nothing that finished so recently its completion notice may still be in flight.
  */
 export async function inspectAgentTree(
