@@ -29,6 +29,8 @@ function subscribe(listener: () => void) {
 }
 
 export function contributeBoardPills(client: PluginClientContext): () => void {
+  // 0.20.3 才有；旧版 App（手机上常见）没有就不补，不然整个插件在那台设备上都加载不起来。
+  if (typeof client.addChatFooterItem !== "function") return () => {};
   return client.addChatFooterItem({ id: "board-pills", Component: BoardPills });
 }
 
