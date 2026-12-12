@@ -19,7 +19,7 @@ import {
   toBoard,
 } from "../client/board-model.ts";
 import type { TimelineItem } from "../client/paseo-types.ts";
-import { islandReport } from "../client/island-model.ts";
+import { islandReport, unavailableHosts } from "../client/island-model.ts";
 import { CONTEXT_KEY, REVIEW_KEY } from "../shared/marks.ts";
 
 const T0 = "2026-12-10T08:00:00.000Z";
@@ -270,11 +270,31 @@ test("小黑条数量按看板分列，归档不计，提醒置顶并跳转到�
     ...Array.from({ length: 15 }, (_, i) => agent(String(i), unseen)),
   ], NOW);
   const places = new Map([["h1/w", { host: "Mac", project: "项目", workspace: "main" }]]);
-  const { items, ...counts } = islandReport(cards, places);
-  assert.deepEqual(counts, { running: 1, review: 15, done: 1, alerts: 1 });
-  assert.equal(items.length, 16);
-  assert.equal(items[0]?.link, "paseo://h/other/agent/child");
-  assert.equal(items[0]?.where, "Mac · 项目");
-  assert.equal(items[0]?.title, "parent");
-  assert.ok(!JSON.stringify(items).includes("npm test"));
+  const report = islandReport(cards, places, []);
+  assert.equal(report.review.length, 15);
+  assert.deepEqual(report.running.map((item) => item.title), ["parent"]);
+  assert.deepEqual(report.done.map((item) => item.title), ["finished"]);
+  assert.equal(report.running[0]?.link, "paseo://h/other/agent/child");
+  assert.equal(report.running[0]?.where, "Mac · 项目");
+  assert.ok(!JSON.stringify(report).includes("npm test"));
+});
+
+test("小黑条按会话当前列移动，三个列表互不重复，归档后不再出现", () => {
+  for (const [patch, counts] of [
+    [{ status: "running" }, [1, 0, 0]],
+    [unseen, [0, 1, 0]],
+    [{}, [0, 0, 1]],
+    [{ archivedAt: T1 }, [0, 0, 0]],
+  ] as const) {
+    const { running, review, done } = islandReport(buildCards([agent("a", patch)], NOW), new Map(), []);
+    assert.deepEqual([running.length, review.length, done.length], counts);
+  }
+});
+
+test("小黑条提示断线和读取失败，排除的机器不提醒，恢复后自动消失", () => {
+  const hosts = ["a", "b", "c", "d"].map((serverId) => ({ serverId, label: serverId.toUpperCase(), status: "online" as const }));
+  const ready = { status: "ready", error: null } as const;
+  const states = { a: ready, b: ready, c: { status: "error", error: "failed" } } as const;
+  assert.deepEqual(unavailableHosts([{ ...hosts[0]!, status: "offline" }, ...hosts.slice(1)], ["d"], states), ["A", "C"]);
+  assert.deepEqual(unavailableHosts(hosts, ["d"], { ...states, c: ready }), []);
 });

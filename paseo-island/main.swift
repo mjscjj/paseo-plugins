@@ -8,25 +8,72 @@ import SwiftUI
 struct IslandItem: Codable, Identifiable, Equatable {
     let title: String
     let `where`: String
-    let column: String
     let alert: String?
     let link: String
     var id: String { link }
 }
 
+enum Tab: Int, CaseIterable {
+    case running, review, done
+    var label: String {
+        switch self {
+        case .running: return "执行"
+        case .review: return "验收"
+        case .done: return "完成"
+        }
+    }
+    var empty: String {
+        switch self {
+        case .running: return "没有执行中的会话"
+        case .review: return "没有待验收的会话"
+        case .done: return "没有已完成的会话"
+        }
+    }
+    var tint: Color {
+        switch self {
+        case .running: return .green
+        case .review: return .cyan
+        case .done: return Color(white: 0.85)
+        }
+    }
+}
+
 struct IslandState: Codable, Equatable {
     let at: String
-    let running: Int
-    let review: Int
-    let done: Int
-    let alerts: Int
-    let items: [IslandItem]
+    let running: [IslandItem]
+    let review: [IslandItem]
+    let done: [IslandItem]
+    let unavailable: [String]
+
+    subscript(tab: Tab) -> [IslandItem] {
+        switch tab {
+        case .running: return running
+        case .review: return review
+        case .done: return done
+        }
+    }
+}
+
+// 屏幕边缘和刘海会让展开的面板偏向一侧。绘制和点击共用同一组坐标。
+struct TabStrip: Equatable {
+    let x: CGFloat
+    let width: CGFloat
+    let statusWidth: CGFloat = 18
+    var tabWidth: CGFloat { (width - statusWidth - 3) / CGFloat(Tab.allCases.count) }
+
+    func tab(at windowX: CGFloat) -> Tab? {
+        let offset = windowX - x - statusWidth
+        guard offset >= 0, offset < tabWidth * CGFloat(Tab.allCases.count) else { return nil }
+        return Tab(rawValue: Int(offset / tabWidth))
+    }
 }
 
 final class Model: ObservableObject {
     @Published var state: IslandState?
     @Published var fresh = false
     @Published var expanded = false
+    @Published var selected = Tab.running
+    @Published var strip = TabStrip(x: 0, width: 198)
     private let file = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".paseo/board-island.json")
     private var timer: Timer?
     private let iso: ISO8601DateFormatter = {
@@ -54,49 +101,56 @@ final class Model: ObservableObject {
     }
 }
 
-func color(of item: IslandItem) -> Color {
-    if item.alert != nil { return .orange }
-    return item.column == "running" ? .green : Color(red: 0.4, green: 0.65, blue: 1)
-}
-
 struct BarRow: View {
     @ObservedObject var model: Model
+
     var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(dot).frame(width: 7, height: 7)
+        HStack(spacing: 0) {
             if let s = model.state, model.fresh {
-                Text("执行 \(s.running)")
-                Spacer(minLength: 0)
-                Text("待验 \(s.review)").foregroundStyle(s.review > 0 ? Color.cyan : .gray)
-                Spacer(minLength: 0)
-                Text("完成 \(s.done)").foregroundStyle(Color(white: 0.8))
+                Group {
+                    if !s.unavailable.isEmpty {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.system(size: 11, weight: .bold)).foregroundStyle(Color.orange)
+                    } else {
+                        let alert = s.running.contains { $0.alert != nil } || s.review.contains { $0.alert != nil }
+                        Circle().fill(alert ? Color.orange : (s.running.isEmpty ? Color.gray : Color.green))
+                            .frame(width: 7, height: 7)
+                    }
+                }
+                .frame(width: model.strip.statusWidth)
+                ForEach(Tab.allCases, id: \.self) { tab in
+                    let active = model.expanded && model.selected == tab
+                    HStack(spacing: 3) {
+                        Text(tab.label).foregroundStyle(active ? Color.white : Color(white: 0.85))
+                        Text("\(s[tab].count)").foregroundStyle(tab.tint).monospacedDigit()
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(width: model.strip.tabWidth)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(active ? Color.white.opacity(0.20) : Color.clear))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+                }
             } else {
-                Text("Paseo · 等待同步").foregroundStyle(Color.gray)
-                Spacer(minLength: 0)
+                Text("Paseo · 等待同步").font(.system(size: 12)).foregroundStyle(Color.gray).padding(.leading, 14)
             }
         }
-        .font(.system(size: 12, weight: .semibold))
-        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.76)
-        .foregroundStyle(Color.white)
-        .padding(.horizontal, 14)
-    }
-
-    var dot: Color {
-        guard let s = model.state, model.fresh else { return .gray }
-        if s.alerts > 0 { return .orange }
-        return s.running > 0 ? .green : .gray
+        .frame(width: model.strip.width, alignment: .leading)
+        .padding(.leading, model.strip.x)
     }
 }
 
 struct Row: View {
     let item: IslandItem
+    let tab: Tab
     @State private var hover = false
     var body: some View {
         Button {
             if let url = URL(string: item.link), url.scheme == "paseo", url.host == "h" { NSWorkspace.shared.open(url) }
         } label: {
             HStack(alignment: .top, spacing: 8) {
-                Circle().fill(color(of: item)).frame(width: 6, height: 6).padding(.top, 5)
+                Circle().fill(item.alert == nil ? tab.tint : Color.orange).frame(width: 6, height: 6).padding(.top, 5)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.white).lineLimit(1)
                     if let alert = item.alert {
@@ -122,29 +176,39 @@ struct IslandView: View {
     @ObservedObject var model: Model
     let barHeight: CGFloat
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             BarRow(model: model).frame(height: barHeight)
             if model.expanded {
                 if let s = model.state, model.fresh {
-                    if s.items.isEmpty {
-                        Text("没有执行中或待验收的会话").font(.system(size: 11)).foregroundStyle(Color.gray).padding(.vertical, 10)
+                    let rows = s[model.selected]
+                    if !s.unavailable.isEmpty {
+                        Text("未同步 · " + s.unavailable.joined(separator: "、"))
+                            .font(.system(size: 11)).foregroundStyle(Color.orange)
+                            .lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14).frame(height: 24)
+                            .help(s.unavailable.joined(separator: "、"))
+                    }
+                    if rows.isEmpty {
+                        Text(model.selected.empty).font(.system(size: 12)).foregroundStyle(Color.gray)
+                            .frame(maxWidth: .infinity).frame(height: 44)
                     } else {
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(s.items) { Row(item: $0) }
+                                ForEach(rows) { Row(item: $0, tab: model.selected) }
                             }
                             .padding(.horizontal, 6)
                         }
+                        .id(model.selected)
+                        .padding(.bottom, 8)
                     }
-                    Text("正在执行 \(s.running)    待验收 \(s.review)    已完成 \(s.done)").font(.system(size: 10.5)).foregroundStyle(Color.gray)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 6)
                 } else {
                     Text("打开本机 Paseo 的侧边栏，等待看板同步").font(.system(size: 11)).foregroundStyle(Color.gray)
                         .padding(.horizontal, 14).padding(.vertical, 10)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             UnevenRoundedRectangle(bottomLeadingRadius: model.expanded ? 18 : 11, bottomTrailingRadius: model.expanded ? 18 : 11)
                 .fill(Color.black)
@@ -168,6 +232,7 @@ final class DragView: NSView {
     private var startMouse: CGFloat = 0
     private var startCenter: CGFloat = 0
     private var moved = false
+    private var pressedTab: Tab?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -189,6 +254,7 @@ final class DragView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let controller else { return }
+        pressedTab = controller.model.strip.tab(at: event.locationInWindow.x)
         startMouse = NSEvent.mouseLocation.x
         startCenter = controller.centerX
         moved = false
@@ -208,7 +274,13 @@ final class DragView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard let controller else { return }
         controller.dragging = false
-        if moved { controller.savePosition() } else { controller.setExpanded(!controller.model.expanded) }
+        if moved {
+            controller.savePosition()
+        } else if let tab = pressedTab {
+            controller.select(tab)
+        } else {
+            controller.setExpanded(!controller.model.expanded)
+        }
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -312,11 +384,13 @@ final class Controller: NSObject {
 
     var expandedHeight: CGFloat {
         guard let s = model.state, model.fresh else { return barHeight + 40 }
-        if s.items.isEmpty { return barHeight + 36 + 26 }
-        let rows = s.items.prefix(9).reduce(CGFloat(0)) { sum, item in
+        let header = barHeight + (s.unavailable.isEmpty ? 0 : 24)
+        let items = s[model.selected]
+        if items.isEmpty { return header + 44 }
+        let rows = items.prefix(9).reduce(CGFloat(0)) { sum, item in
             sum + 26 + (item.alert != nil ? 16 : 0) + (item.where.isEmpty ? 0 : 15)
         }
-        return barHeight + rows + 30
+        return min(screen.frame.height, header + rows + 8)
     }
 
     func frame() -> NSRect {
@@ -332,7 +406,19 @@ final class Controller: NSObject {
         return NSRect(x: x, y: f.maxY - height, width: width, height: height)
     }
 
-    func layout() { panel.setFrame(frame(), display: true) }
+    func layout() {
+        let rect = frame()
+        let strip = TabStrip(x: centerX - barWidth / 2 - rect.minX, width: barWidth)
+        if model.strip != strip { model.strip = strip }
+        panel.setFrame(rect, display: true)
+    }
+
+    func select(_ tab: Tab) {
+        hoverWork?.cancel()
+        model.selected = tab
+        model.expanded = true
+        layout()
+    }
 
     func move(to x: CGFloat) {
         centerX = clamp(x)
@@ -356,7 +442,12 @@ final class Controller: NSObject {
         if dragging { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.dragging else { return }
-            self.setExpanded(inside)
+            if inside && !self.model.expanded,
+               let tab = self.model.strip.tab(at: self.panel.mouseLocationOutsideOfEventStream.x) {
+                self.select(tab)
+            } else {
+                self.setExpanded(inside)
+            }
         }
         hoverWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? 0.3 : 0.45), execute: work)
@@ -387,9 +478,16 @@ MainActor.assumeIsolated {
             let restored = Controller(defaults: prefs)
             restored.measure()
             precondition(restored.centerX == c.centerX)
-            for expanded in [false, true] {
-                restored.model.expanded = expanded
+            let collapsed = restored.frame()
+            precondition(screen.contains(collapsed) && collapsed.maxY == screen.maxY)
+            for tab in Tab.allCases {
+                restored.model.selected = tab
+                restored.model.expanded = true
                 let frame = restored.frame()
+                let start = collapsed.minX
+                let strip = TabStrip(x: start - frame.minX, width: restored.barWidth)
+                let click = strip.statusWidth + (CGFloat(tab.rawValue) + 0.5) * strip.tabWidth
+                precondition(strip.tab(at: start + click - frame.minX) == tab)
                 precondition(screen.contains(frame) && frame.maxY == screen.maxY)
                 if let left = c.screen.auxiliaryTopLeftArea, let right = c.screen.auxiliaryTopRightArea {
                     precondition(frame.maxX <= screen.minX + left.width || frame.minX >= screen.maxX - right.width)

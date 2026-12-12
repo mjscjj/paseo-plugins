@@ -1,8 +1,8 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useEffect, useSyncExternalStore } from "react";
 import { islandRpc } from "../shared/island.ts";
-import { useMachines } from "./hosts.ts";
-import { islandReport } from "./island-model.ts";
+import { askMachineName, useMachines } from "./hosts.ts";
+import { islandReport, unavailableHosts } from "./island-model.ts";
 import { useNow } from "./ui-bits.tsx";
 import { useBoard, usePlaces } from "./use-board.ts";
 import { useView } from "./view-settings.ts";
@@ -34,11 +34,24 @@ export function addIsland(client: PluginClientContext, machine: Promise<{ server
   let disposed = false;
   // 用独立的侧栏条目，即使当前选中的机器还没有新版看板也能同步。
   const remove = client.addSidebarFooterItem({ id: "island", title: "同步到小黑条", Component: IslandSync });
-  void Promise.all([machine, desktop.invoke("desktop_daemon_status")]).then(([server, status]) => {
-    if (!disposed && server && server.serverId === status.serverId) setClient(client);
-  }).catch(() => {});
+  // 启动时任一端的身份可能还没就绪。确认是远端就停止，绝不把列表发给它。
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  async function identify(identity: typeof machine) {
+    try {
+      const server = await identity;
+      const status = await desktop!.invoke("desktop_daemon_status");
+      if (disposed) return;
+      if (server?.serverId && status?.serverId) {
+        if (server.serverId === status.serverId) setClient(client);
+        return;
+      }
+    } catch { /* 桌面端正在启动 */ }
+    if (!disposed) retry = setTimeout(() => void identify(askMachineName(client)), 5_000);
+  }
+  void identify(machine);
   return () => {
     disposed = true;
+    clearTimeout(retry);
     remove();
     if (local.client === client) setClient(null);
   };
@@ -47,9 +60,10 @@ export function addIsland(client: PluginClientContext, machine: Promise<{ server
 function IslandSync() {
   const client = useSyncExternalStore(subscribe, () => local.client);
   const [view] = useView();
-  const places = usePlaces(useMachines(), view);
-  const { cards } = useBoard(places, useNow(), view.showChildren);
-  const report = client && islandReport(cards, places);
+  const hosts = useMachines();
+  const places = usePlaces(hosts, view);
+  const { cards, hostStates } = useBoard(places, useNow(), view.showChildren);
+  const report = client && islandReport(cards, places, unavailableHosts(hosts, view.excludedHosts, hostStates));
   const signature = JSON.stringify(report);
   useEffect(() => {
     if (!client || !report) return;
