@@ -92,6 +92,23 @@ export function titleOf(agent: AgentData): string {
   return agent.title?.trim() || (isBlank(agent) ? "新会话" : `会话 ${agent.id.slice(0, 8)}`);
 }
 
+const PROVIDER_NAMES: Record<string, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  traecli: "TRAE",
+  traex: "TRAE",
+  cursor: "Cursor",
+  opencode: "OpenCode",
+  antigravity: "Antigravity",
+};
+
+/** 卡片上写用的是谁：「Codex · gpt-6.3-astra」。Harbor 给模型加的 `harbor-…/` 前缀去掉，没登记的 provider 照原名写。 */
+export function agentKindText(agent: Pick<AgentData, "provider" | "model">): string {
+  const name = PROVIDER_NAMES[agent.provider] ?? agent.provider;
+  const model = agent.model?.replace(/^harbor-[^/]*\//, "").trim();
+  return model ? `${name} · ${model}` : name;
+}
+
 /** 子会话默认并进主会话的卡片；showChildren 时各出各的卡，状态也各算各的。 */
 export function buildCards(agents: readonly AgentData[], now: number, showChildren = false): Card[] {
   const byKey = new Map(agents.map((agent) => [keyOf(agent), agent]));

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  agentKindText,
   type AgentData,
   backgroundLines,
   buildCards,
@@ -251,4 +252,11 @@ test("筛选：标题、子会话标题、项目、机器都能搜", () => {
   assert.ok(!matches(card, place, { ...filter, text: "登录 别的" }));
   assert.ok(!matches(card, place, { ...filter, project: "okr" }));
   assert.ok(!matches(card, place, { ...filter, hostId: "h2" }));
+});
+
+test("卡片写用的是哪家哪个模型：去掉 Harbor 前缀，没登记的照原名", () => {
+  assert.equal(agentKindText({ provider: "codex", model: "harbor-subscription-f12816529a/gpt-6.2-astra" }), "Codex · gpt-6.2-astra");
+  assert.equal(agentKindText({ provider: "claude", model: "claude-opus-5-5" }), "Claude Code · claude-opus-5-5");
+  assert.equal(agentKindText({ provider: "traecli", model: "gpt-5.6-sol/high" }), "TRAE · gpt-5.6-sol/high");
+  assert.equal(agentKindText({ provider: "newthing", model: null }), "newthing");
 });

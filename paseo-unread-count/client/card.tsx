@@ -1,7 +1,7 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { type AgentData, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
+import { type AgentData, agentKindText, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
 import { useCardDrag } from "./card-drag.tsx";
 import { CompactAgent } from "./compact.tsx";
 import { ContextRing } from "./context-ring.tsx";
@@ -16,7 +16,7 @@ export const ALERT_COLORS: Record<Alert["kind"], keyof Colors> = {
   retry: "statusWarning",
 };
 
-/** 一张卡：名字、在哪、跑了多久、上下文用量；点哪里都是打开聊天。要批准、出错、等待重试的多一行醒目的说明；在跑的多三行过程。 */
+/** 一张卡：名字、在哪、用的哪家哪个模型、跑了多久、上下文用量；点哪里都是打开聊天。要批准、出错、等待重试的多一行醒目的说明；在跑的多三行过程。 */
 export const CardView = memo(function CardView({
   card,
   place,
@@ -95,23 +95,19 @@ export const CardView = memo(function CardView({
               {`↳ 子 Agent，主会话：${titleOf(parent)}`}
             </Label>
           ) : null}
-          {where || time ? (
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              {where ? (
-                <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
-                  {where}
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
+              {where ? `${where} · ${agentKindText(agent)}` : agentKindText(agent)}
+            </Label>
+            {time ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
+                <Icon name="Clock" size={11} color={colors.foregroundMuted} />
+                <Label size={11} color="foregroundMuted" lines={1}>
+                  {time}
                 </Label>
-              ) : null}
-              {time ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
-                  <Icon name="Clock" size={11} color={colors.foregroundMuted} />
-                  <Label size={11} color="foregroundMuted" lines={1}>
-                    {time}
-                  </Label>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
+              </View>
+            ) : null}
+          </View>
           {working ? <Progress agent={working} /> : null}
           {subagents ? <StillThere kind="agent" text={subagents} /> : null}
           {family.map((item) => (item.background > 0 ? <Background key={item.id} agent={item} /> : null))}
