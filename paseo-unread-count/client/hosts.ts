@@ -16,13 +16,14 @@ const KEY = Symbol.for("unread-count.machines");
 const shared = ((globalThis as unknown as Record<symbol, Shared | undefined>)[KEY] ??= { names: {}, listeners: new Set() });
 
 export function askMachineName(client: PluginClientContext) {
-  client.rpc(machineRpc, {}).then(
+  return client.rpc(machineRpc, {}).then(
     ({ serverId, name }) => {
-      if (!name || shared.names[serverId] === name) return;
+      if (!name || shared.names[serverId] === name) return { serverId };
       shared.names = { ...shared.names, [serverId]: name };
       for (const listener of shared.listeners) listener();
+      return { serverId };
     },
-    () => {},
+    () => null,
   );
 }
 

@@ -19,6 +19,7 @@ import {
   toBoard,
 } from "../client/board-model.ts";
 import type { TimelineItem } from "../client/paseo-types.ts";
+import { islandReport } from "../client/island-model.ts";
 import { CONTEXT_KEY, REVIEW_KEY } from "../shared/marks.ts";
 
 const T0 = "2026-12-10T08:00:00.000Z";
@@ -259,4 +260,21 @@ test("卡片写用的是哪家哪个模型：去掉 Harbor 前缀，没登记的
   assert.equal(agentKindText({ provider: "claude", model: "claude-opus-5-5" }), "Claude Code · claude-opus-5-5");
   assert.equal(agentKindText({ provider: "traecli", model: "gpt-5.6-sol/high" }), "TRAE · gpt-5.6-sol/high");
   assert.equal(agentKindText({ provider: "newthing", model: null }), "newthing");
+});
+
+test("小黑条数量按看板分列，归档不计，提醒置顶并跳转到要批准的子会话", () => {
+  const cards = buildCards([
+    agent("parent"),
+    agent("child", { parentKey: "h1/parent", hostId: "other", pendingPermissions: [shell] }),
+    agent("finished"), agent("archived", { archivedAt: T1 }),
+    ...Array.from({ length: 15 }, (_, i) => agent(String(i), unseen)),
+  ], NOW);
+  const places = new Map([["h1/w", { host: "Mac", project: "项目", workspace: "main" }]]);
+  const { items, ...counts } = islandReport(cards, places);
+  assert.deepEqual(counts, { running: 1, review: 15, done: 1, alerts: 1 });
+  assert.equal(items.length, 16);
+  assert.equal(items[0]?.link, "paseo://h/other/agent/child");
+  assert.equal(items[0]?.where, "Mac · 项目");
+  assert.equal(items[0]?.title, "parent");
+  assert.ok(!JSON.stringify(items).includes("npm test"));
 });

@@ -3,11 +3,13 @@ import { disposeStore } from "./client/agent-store.ts";
 import { BOARD_SCREEN_ID, BoardScreen } from "./client/board-screen.tsx";
 import { CompactButton } from "./client/compact.tsx";
 import { askMachineName } from "./client/hosts.ts";
+import { addIsland } from "./client/island.ts";
 import { BoardSidebarItem, UnreadWorkspaceBadge } from "./client/sidebar.tsx";
 
 export default function contribute(client: PluginClientContext) {
-  askMachineName(client);
+  const machine = askMachineName(client);
   const removers = [
+    addIsland(client, machine),
     client.addScreen({ id: BOARD_SCREEN_ID, title: "会话看板", Component: BoardScreen }),
     client.addSidebarHeaderItem({ id: "unread-count", title: "会话看板", Component: BoardSidebarItem }),
     client.addWorkspaceRowBadgeItem({
