@@ -271,14 +271,16 @@ final class Controller: NSObject {
         model.$fresh.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in
             DispatchQueue.main.async { self?.layout() }
         }.store(in: &bag)
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self else { return }
-            self.measure()
-            self.host.rootView = IslandView(model: self.model, barHeight: self.barHeight)
-            self.layout()
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(screenChanged(_:)),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
         layout()
         panel.orderFrontRegardless()
+    }
+
+    @objc private func screenChanged(_ notification: Notification) {
+        measure()
+        host.rootView = IslandView(model: model, barHeight: barHeight)
+        layout()
     }
 
     /// 贴着菜单栏，默认放在刘海左边。两侧留出空隙，避免遮住已有的灵动岛。
@@ -368,35 +370,37 @@ final class Controller: NSObject {
     }
 }
 
-let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
-// 独立偏好域验证保存与恢复，不改用户的摆放位置。
-if CommandLine.arguments.contains("--check") {
-    let suite = "zone.mindflow.paseo-island.check." + UUID().uuidString
-    let prefs = UserDefaults(suiteName: suite)!
-    let c = Controller(defaults: prefs)
-    c.measure()
-    let original = c.centerX
-    let screen = c.screen.frame
-    for x in [screen.maxX, screen.midX, screen.minX, screen.minX + screen.width * 0.35] {
-        c.centerX = c.clamp(x)
-        c.savePosition()
-        let restored = Controller(defaults: prefs)
-        restored.measure()
-        precondition(restored.centerX == c.centerX)
-        for expanded in [false, true] {
-            restored.model.expanded = expanded
-            let frame = restored.frame()
-            precondition(screen.contains(frame) && frame.maxY == screen.maxY)
-            if let left = c.screen.auxiliaryTopLeftArea, let right = c.screen.auxiliaryTopRightArea {
-                precondition(frame.maxX <= screen.minX + left.width || frame.minX >= screen.maxX - right.width)
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    // 独立偏好域验证保存与恢复，不改用户的摆放位置。
+    if CommandLine.arguments.contains("--check") {
+        let suite = "zone.mindflow.paseo-island.check." + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        let c = Controller(defaults: prefs)
+        c.measure()
+        let original = c.centerX
+        let screen = c.screen.frame
+        for x in [screen.maxX, screen.midX, screen.minX, screen.minX + screen.width * 0.35] {
+            c.centerX = c.clamp(x)
+            c.savePosition()
+            let restored = Controller(defaults: prefs)
+            restored.measure()
+            precondition(restored.centerX == c.centerX)
+            for expanded in [false, true] {
+                restored.model.expanded = expanded
+                let frame = restored.frame()
+                precondition(screen.contains(frame) && frame.maxY == screen.maxY)
+                if let left = c.screen.auxiliaryTopLeftArea, let right = c.screen.auxiliaryTopRightArea {
+                    precondition(frame.maxX <= screen.minX + left.width || frame.minX >= screen.maxX - right.width)
+                }
             }
         }
+        prefs.removePersistentDomain(forName: suite)
+        print("OK size=\(c.barWidth)x\(c.barHeight) default=\(original) screen=\(screen) fresh=\(c.model.fresh)")
+        exit(0)
     }
-    prefs.removePersistentDomain(forName: suite)
-    print("OK size=\(c.barWidth)x\(c.barHeight) default=\(original) screen=\(screen) fresh=\(c.model.fresh)")
-    exit(0)
+    let controller = Controller()
+    controller.setup()
+    withExtendedLifetime(controller) { app.run() }
 }
-let controller = Controller()
-controller.setup()
-app.run()
