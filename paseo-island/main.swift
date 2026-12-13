@@ -181,14 +181,6 @@ struct IslandView: View {
             if model.expanded {
                 if let s = model.state, model.fresh {
                     let rows = s[model.selected]
-                    if !s.unavailable.isEmpty {
-                        Text("未同步 · " + s.unavailable.joined(separator: "、"))
-                            .font(.system(size: 11)).foregroundStyle(Color.orange)
-                            .lineLimit(1).truncationMode(.tail)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14).frame(height: 24)
-                            .help(s.unavailable.joined(separator: "、"))
-                    }
                     if rows.isEmpty {
                         Text(model.selected.empty).font(.system(size: 12)).foregroundStyle(Color.gray)
                             .frame(maxWidth: .infinity).frame(height: 44)
@@ -384,13 +376,12 @@ final class Controller: NSObject {
 
     var expandedHeight: CGFloat {
         guard let s = model.state, model.fresh else { return barHeight + 40 }
-        let header = barHeight + (s.unavailable.isEmpty ? 0 : 24)
         let items = s[model.selected]
-        if items.isEmpty { return header + 44 }
+        if items.isEmpty { return barHeight + 44 }
         let rows = items.prefix(9).reduce(CGFloat(0)) { sum, item in
             sum + 26 + (item.alert != nil ? 16 : 0) + (item.where.isEmpty ? 0 : 15)
         }
-        return min(screen.frame.height, header + rows + 8)
+        return min(screen.frame.height, barHeight + rows + 8)
     }
 
     func frame() -> NSRect {
