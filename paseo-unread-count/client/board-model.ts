@@ -5,6 +5,9 @@ import type { AgentPermissionRequest, BackgroundItem, TimelineItem } from "./pas
 
 export type ColumnId = "running" | "review" | "done" | "archived";
 export const COLUMN_IDS: readonly ColumnId[] = ["running", "review", "done", "archived"];
+/** 看板上并排的几块：四列卡片，最右边再加「目录」（项目 → 工作区 → 会话）。 */
+export type PaneId = ColumnId | "tree";
+export const PANE_IDS: readonly PaneId[] = [...COLUMN_IDS, "tree"];
 
 /** Paseo 会话里看板用到的字段。 */
 export interface AgentData {
@@ -442,6 +445,12 @@ export function timeText(card: Card, now: number, endedAt: string | null): strin
   if (from && endedAt) parts.push(formatDuration(millis(from), millis(endedAt)));
   if (at && card.column === "review") parts.push(now - millis(at) < 60_000 ? "刚刚" : `${formatDuration(millis(at), now)}前`);
   return parts.join(" · ");
+}
+
+/** 「3 分钟前」；一分钟内是「刚刚」。 */
+export function agoText(iso: string, now: number): string {
+  const at = millis(iso);
+  return now - at < 60_000 ? "刚刚" : `${formatDuration(at, now).replace(/ \d+ 分$/, "")}前`;
 }
 
 function formatDuration(from: number, now: number): string {

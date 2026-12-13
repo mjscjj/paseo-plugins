@@ -13,9 +13,10 @@ import {
   type Board,
   type Card,
   type CardPlace,
-  COLUMN_IDS,
   type ColumnId,
   type Filter,
+  PANE_IDS,
+  type PaneId,
   type PlaceKind,
   groupCards,
   groupDays,
@@ -36,6 +37,7 @@ import { Filters, type Option } from "./filters.tsx";
 import { type Host, useMachines } from "./hosts.ts";
 import { RenameDialog } from "./rename.tsx";
 import { type Tag, tagger } from "./tags.tsx";
+import { TreeView } from "./tree.tsx";
 import { Button, ColorsProvider, Dialog, Label, useColors, useNow } from "./ui-bits.tsx";
 import { useArchived, useBoard, usePlaces } from "./use-board.ts";
 import { useView } from "./view-settings.ts";
@@ -47,6 +49,7 @@ const COLUMNS: Record<ColumnId, { title: string; icon: string; empty: string }> 
   done: { title: "已完成", icon: "CircleCheck", empty: "看过的会到这里" },
   archived: { title: "已归档", icon: "Archive", empty: "没有归档的" },
 };
+const TREE = { title: "目录", icon: "FolderTree" };
 const PAGE = 30;
 const NO_PLACE: CardPlace = { project: "", workspace: "", host: "" };
 
@@ -68,7 +71,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const places = usePlaces(machines, view);
   const now = useNow();
   const { agents, cards, hostStates } = useBoard(places, now, view.showChildren);
-  const [tab, setTab] = useState<ColumnId>("running");
+  const [tab, setTab] = useState<PaneId>("running");
   const { archived, loading: loadingArchived } = useArchived(hosts, agents.length, compact ? tab === "archived" : view.widths[3]! > 0);
   const archivedCards = useMemo(() => {
     // 刚被放回来的，归档列表还没来得及重读。
@@ -169,6 +172,19 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const loading = hosts.some(
     (host) => host.status === "online" && (hostStates[host.serverId]?.status ?? "loading") === "loading",
   );
+  const tree = (bare: boolean, onCollapse?: () => void) => (
+    <TreeView
+      agents={agents}
+      places={places}
+      filter={filter}
+      now={now}
+      selectedKey={selected}
+      bare={bare}
+      onCollapse={onCollapse}
+      onOpen={select}
+      onOpenWorkspace={navigation ? (info) => navigation.openWorkspace({ workspaceId: info.id, serverId: info.hostId }) : null}
+    />
+  );
   const shared = { placeOf, tagsOf, highlight, now, grouped: view.grouped, showHost, onRename: setRenaming, onArchive, selectedKey: card?.key ?? null, loading: loading || loadingArchived, searching: filter.text.trim() !== "", onOpen: select };
 
   const drawer = agent ? (
@@ -212,17 +228,21 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
             {compact ? <Tabs board={board} current={tab} onPick={setTab} /> : null}
           </View>
           {compact ? (
-            <ColumnView key={tab} id={tab} cards={board[tab]} bare onHold={holdCard} {...shared} />
+            tab === "tree" ? (
+              tree(true)
+            ) : (
+              <ColumnView key={tab} id={tab} cards={board[tab]} bare onHold={holdCard} {...shared} />
+            )
           ) : (
             <CardDragArea columns={columns} onOver={setOver} onDrop={moveCard}>
               <Columns
                 widths={view.widths}
                 onChange={(widths) => setView({ widths })}
-                strip={(id) => ({ icon: COLUMNS[id].icon, title: COLUMNS[id].title, count: id === "archived" ? null : board[id].length })}
+                strip={(id) => (id === "tree" ? { ...TREE, count: null } : { icon: COLUMNS[id].icon, title: COLUMNS[id].title, count: id === "archived" ? null : board[id].length })}
                 columns={columns}
                 over={over}
               >
-                {(id, collapse) => <ColumnView id={id} cards={board[id]} onCollapse={collapse} {...shared} />}
+                {(id, collapse) => (id === "tree" ? tree(false, collapse) : <ColumnView id={id} cards={board[id]} onCollapse={collapse} {...shared} />)}
               </Columns>
             </CardDragArea>
           )}
@@ -460,11 +480,11 @@ function ColumnView({
   );
 }
 
-function Tabs({ board, current, onPick }: { board: Board; current: ColumnId; onPick(id: ColumnId): void }) {
+function Tabs({ board, current, onPick }: { board: Board; current: PaneId; onPick(id: PaneId): void }) {
   const colors = useColors();
   return (
     <View style={{ flexDirection: "row", padding: 3, gap: 2, borderRadius: 9, backgroundColor: colors.surface1 }}>
-      {COLUMN_IDS.map((id) => {
+      {PANE_IDS.map((id) => {
         const selected = id === current;
         return (
           <Pressable
@@ -483,7 +503,7 @@ function Tabs({ board, current, onPick }: { board: Board; current: ColumnId; onP
             }}
           >
             <Label size={13} weight={selected ? "600" : "400"} color={selected ? "foreground" : "foregroundMuted"}>
-              {id === "archived" ? COLUMNS[id].title : `${COLUMNS[id].title} ${board[id].length}`}
+              {id === "tree" ? TREE.title : id === "archived" ? COLUMNS[id].title : `${COLUMNS[id].title} ${board[id].length}`}
             </Label>
           </Pressable>
         );

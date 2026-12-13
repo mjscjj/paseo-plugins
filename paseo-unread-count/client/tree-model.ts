@@ -1,0 +1,84 @@
+import { type AgentData, agentKey, type CardPlace, type Filter, isWorking, titleOf } from "./board-model.ts";
+
+/** 目录里一个工作区要用到的字段，从 Paseo 的工作区快照里取。 */
+export interface WorkspaceInfo {
+  hostId: string;
+  id: string;
+  project: string;
+  name: string;
+  branch: string | null;
+  indicator: "needs_input" | "failed" | "running" | "attention" | "done";
+  additions: number;
+  deletions: number;
+  pinned: boolean;
+  /** 最后一次发话的时间，没有就用创建时间；都没有是空串。 */
+  lastAt: string;
+}
+
+export interface TreeWorkspace {
+  key: string;
+  info: WorkspaceInfo;
+  host: string;
+  /** 这个工作区里的顶层会话，最近动过的在前。 */
+  agents: readonly AgentData[];
+  /** 有在跑或者等着人看的会话：默认展开。 */
+  busy: boolean;
+  lastMs: number;
+}
+
+export interface TreeProject {
+  name: string;
+  workspaces: readonly TreeWorkspace[];
+  lastMs: number;
+}
+
+/**
+ * 跟 Paseo 左边一样按项目分组，项目下面是工作区，工作区下面是会话。同名项目在几台机器上的合成一组，工作区上写是哪台机器。
+ * 只算看板认的工作区（places 里有的：没归档、没被排除）。筛选跟卡片一样：机器、项目、关键字；
+ * 关键字对上项目、工作区、分支、机器名就整个工作区留下，否则只留标题对上的会话。
+ */
+export function buildTree(
+  workspaces: readonly WorkspaceInfo[],
+  agents: readonly AgentData[],
+  places: ReadonlyMap<string, CardPlace>,
+  filter: Filter,
+): TreeProject[] {
+  const byWorkspace = new Map<string, AgentData[]>();
+  for (const agent of agents) {
+    if (agent.parentKey !== null || agent.workspaceId === null) continue;
+    const key = agentKey(agent.hostId, agent.workspaceId);
+    byWorkspace.set(key, [...(byWorkspace.get(key) ?? []), agent]);
+  }
+  const words = filter.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = (text: string) => words.every((word) => text.toLowerCase().includes(word));
+
+  const projects = new Map<string, TreeWorkspace[]>();
+  for (const info of workspaces) {
+    const key = agentKey(info.hostId, info.id);
+    const place = places.get(key);
+    if (!place) continue;
+    if (filter.hostId && info.hostId !== filter.hostId) continue;
+    if (filter.project && info.project !== filter.project) continue;
+    const where = [info.project, info.name, info.branch ?? "", place.host].join(" ");
+    let list = (byWorkspace.get(key) ?? []).slice().sort((a, b) => millis(b.updatedAt) - millis(a.updatedAt));
+    if (!hits(where)) {
+      list = list.filter((agent) => hits(`${where} ${titleOf(agent)} ${agent.provider} ${agent.model ?? ""}`));
+      if (list.length === 0) continue;
+    }
+    const lastMs = Math.max(millis(info.lastAt), ...list.map((agent) => millis(agent.updatedAt)));
+    const busy = list.some((agent) => isWorking(agent) || agent.requiresAttention);
+    projects.set(info.project, [...(projects.get(info.project) ?? []), { key, info, host: place.host, agents: list, busy, lastMs }]);
+  }
+  return [...projects]
+    .map(([name, list]) => ({
+      name,
+      workspaces: list.sort((a, b) => Number(b.info.pinned) - Number(a.info.pinned) || b.lastMs - a.lastMs),
+      lastMs: Math.max(...list.map((item) => item.lastMs)),
+    }))
+    .sort((a, b) => b.lastMs - a.lastMs);
+}
+
+function millis(iso: string): number {
+  const value = Date.parse(iso);
+  return Number.isNaN(value) ? 0 : value;
+}

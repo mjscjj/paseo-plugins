@@ -1,12 +1,12 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Fragment, type ReactNode, type RefObject, useRef, useState } from "react";
 import { PanResponder, Pressable, View, type ViewStyle } from "react-native";
-import { COLUMN_IDS, type ColumnId, dragColumns, STRIP } from "./board-model.ts";
+import { type ColumnId, dragColumns, PANE_IDS, type PaneId, STRIP } from "./board-model.ts";
 import { Label, useColors } from "./ui-bits.tsx";
 
 const HANDLE = 12;
 
-/** 并排的几列，拖分隔线调宽窄；收起的列只剩一条竖条，点一下恢复。 */
+/** 并排的几列（最右边是目录），拖分隔线调宽窄；收起的列只剩一条竖条，点一下恢复。 */
 export function Columns({
   widths,
   onChange,
@@ -18,12 +18,12 @@ export function Columns({
   /** 各列的相对宽度，0 是收起。 */
   widths: readonly number[];
   onChange(widths: number[]): void;
-  strip(id: ColumnId): { icon: string; title: string; count: number | null };
+  strip(id: PaneId): { icon: string; title: string; count: number | null };
   columns: RefObject<Partial<Record<ColumnId, View | null>>>;
   /** 正把卡片拖到哪一列上面。 */
   over: ColumnId | null;
   /** collapse 为 undefined 时不能再收了：至少留一列。 */
-  children(id: ColumnId, collapse?: () => void): ReactNode;
+  children(id: PaneId, collapse?: () => void): ReactNode;
 }) {
   const total = useRef(0);
   const [dragged, setDragged] = useState<number[] | null>(null);
@@ -45,7 +45,7 @@ export function Columns({
         total.current = event.nativeEvent.layout.width;
       }}
     >
-      {COLUMN_IDS.map((id, index) => (
+      {PANE_IDS.map((id, index) => (
         <Fragment key={id}>
           {index > 0 ? (
             <Handle
@@ -59,7 +59,8 @@ export function Columns({
           ) : null}
           <View
             ref={(view) => {
-              columns.current[id] = view;
+              // 卡片只能拖进卡片列，目录不收。
+              if (id !== "tree") columns.current[id] = view;
             }}
             collapsable={false}
             style={{
