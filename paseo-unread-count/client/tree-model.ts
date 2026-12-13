@@ -21,8 +21,10 @@ export interface TreeWorkspace {
   host: string;
   /** 这个工作区里的顶层会话，最近动过的在前。 */
   agents: readonly AgentData[];
-  /** 有在跑或者等着人看的会话：默认展开。 */
+  /** 有在跑、等批准或出错的会话：默认展开。 */
   busy: boolean;
+  /** 跑完了还没看的会话有几个。 */
+  unseen: number;
   lastMs: number;
 }
 
@@ -66,8 +68,9 @@ export function buildTree(
       if (list.length === 0) continue;
     }
     const lastMs = Math.max(millis(info.lastAt), ...list.map((agent) => millis(agent.updatedAt)));
-    const busy = list.some((agent) => isWorking(agent) || agent.requiresAttention);
-    projects.set(info.project, [...(projects.get(info.project) ?? []), { key, info, host: place.host, agents: list, busy, lastMs }]);
+    const busy = list.some((agent) => isWorking(agent) || agent.pendingPermissions.length > 0 || agent.attentionReason === "error");
+    const unseen = list.filter((agent) => agent.requiresAttention && agent.attentionReason === "finished").length;
+    projects.set(info.project, [...(projects.get(info.project) ?? []), { key, info, host: place.host, agents: list, busy, unseen, lastMs }]);
   }
   return [...projects]
     .map(([name, list]) => ({

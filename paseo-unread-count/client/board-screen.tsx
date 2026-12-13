@@ -502,7 +502,7 @@ function Tabs({ board, current, onPick }: { board: Board; current: PaneId; onPic
               backgroundColor: selected ? colors.surface2 : "transparent",
             }}
           >
-            <Label size={13} weight={selected ? "600" : "400"} color={selected ? "foreground" : "foregroundMuted"}>
+            <Label size={12} lines={1} weight={selected ? "600" : "400"} color={selected ? "foreground" : "foregroundMuted"}>
               {id === "tree" ? TREE.title : id === "archived" ? COLUMNS[id].title : `${COLUMNS[id].title} ${board[id].length}`}
             </Label>
           </Pressable>

@@ -196,6 +196,9 @@ function WorkspaceRows({
           </Label>
         ) : null}
         <View style={{ flex: 1 }} />
+        {item.unseen > 0 ? (
+          <Label size={11} color="accent" style={{ flexShrink: 0 }}>{`未看 ${item.unseen}`}</Label>
+        ) : null}
         <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>
           {shown || agents.length === 0 ? item.host : `${item.host} · ${agents.length}`}
         </Label>

@@ -39,6 +39,10 @@ test("buildTree 按项目分组，工作区按最近动过排，置顶的在最�
   const w1 = yanling.workspaces[2]!;
   assert.deepEqual(w1.agents.map((item) => item.id), ["b", "a"]);
   assert.equal(w1.busy, true);
+  assert.equal(w1.unseen, 0);
+  const done = buildTree(items, [agent("c", { requiresAttention: true, attentionReason: "finished" })], placesOf(...items), NO_FILTER);
+  const doneW1 = done[1]!.workspaces.find((item) => item.info.id === "w1")!;
+  assert.deepEqual([doneW1.busy, doneW1.unseen], [false, 1]);
   assert.equal(tree[0]!.workspaces[0]!.host, "mac2");
 });
 
