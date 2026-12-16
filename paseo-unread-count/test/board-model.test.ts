@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  agentKindText,
+  modelText,
   type AgentData,
   backgroundLines,
   buildCards,
@@ -256,10 +256,11 @@ test("筛选：标题、子会话标题、项目、机器都能搜", () => {
 });
 
 test("卡片写用的是哪家哪个模型：去掉 Harbor 前缀，没登记的照原名", () => {
-  assert.equal(agentKindText({ provider: "codex", model: "harbor-subscription-f12816529a/gpt-6.2-astra" }), "Codex · gpt-6.2-astra");
-  assert.equal(agentKindText({ provider: "claude", model: "claude-opus-5-5" }), "Claude Code · claude-opus-5-5");
-  assert.equal(agentKindText({ provider: "traecli", model: "gpt-5.6-sol/high" }), "TRAE · gpt-5.6-sol/high");
-  assert.equal(agentKindText({ provider: "newthing", model: null }), "newthing");
+  assert.equal(modelText({ provider: "codex", model: "harbor-subscription-f12816529a/gpt-6.2-astra" }), "gpt-6.2-astra");
+  assert.equal(modelText({ provider: "claude", model: "claude-opus-5-5" }), "claude-opus-5-5");
+  assert.equal(modelText({ provider: "traecli", model: "gpt-5.6-sol/high" }), "gpt-5.6-sol/high");
+  assert.equal(modelText({ provider: "codex", model: null }), "Codex");
+  assert.equal(modelText({ provider: "newthing", model: null }), "newthing");
 });
 
 test("小黑条数量按看板分列，归档不计，提醒置顶并跳转到要批准的子会话", () => {

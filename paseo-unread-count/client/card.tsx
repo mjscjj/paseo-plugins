@@ -1,7 +1,7 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { type AgentData, agentKindText, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
+import { type AgentData, modelText, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
 import { useCardDrag } from "./card-drag.tsx";
 import { CompactAgent } from "./compact.tsx";
 import { ContextRing } from "./context-ring.tsx";
@@ -72,7 +72,7 @@ export const CardView = memo(function CardView({
       >
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 2 }}>
-            <Label size={13} weight="600" lines={2} style={{ flexShrink: 1, minWidth: 0 }}>
+            <Label size={13} weight="600" lines={1} style={{ flexShrink: 1, minWidth: 0 }}>
               {tagsOf(place).map((tag, index) => (
                 <TagText key={index} tag={tag} />
               ))}
@@ -97,7 +97,7 @@ export const CardView = memo(function CardView({
           ) : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 1 }}>
-              {where ? `${where} · ${agentKindText(agent)}` : agentKindText(agent)}
+              {where ? `${where} · ${modelText(agent)}` : modelText(agent)}
             </Label>
             {time ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>

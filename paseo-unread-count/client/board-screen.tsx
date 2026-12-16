@@ -183,6 +183,8 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
       onCollapse={onCollapse}
       onOpen={select}
       onOpenWorkspace={navigation ? (info) => navigation.openWorkspace({ workspaceId: info.id, serverId: info.hostId }) : null}
+      order={view.projectOrder}
+      onOrder={(projectOrder) => setView({ projectOrder })}
     />
   );
   const shared = { placeOf, tagsOf, highlight, now, grouped: view.grouped, showHost, onRename: setRenaming, onArchive, selectedKey: card?.key ?? null, loading: loading || loadingArchived, searching: filter.text.trim() !== "", onOpen: select };

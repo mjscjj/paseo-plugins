@@ -105,11 +105,10 @@ const PROVIDER_NAMES: Record<string, string> = {
   antigravity: "Antigravity",
 };
 
-/** 卡片上写用的是谁：「Codex · gpt-6.3-astra」。Harbor 给模型加的 `harbor-…/` 前缀去掉，没登记的 provider 照原名写。 */
-export function agentKindText(agent: Pick<AgentData, "provider" | "model">): string {
-  const name = PROVIDER_NAMES[agent.provider] ?? agent.provider;
+/** 卡片上写用的哪个模型：「gpt-6.3-astra」，不写哪家（用户 12-16 定）。Harbor 给模型加的 `harbor-…/` 前缀去掉；Paseo 没给模型时才写哪家。 */
+export function modelText(agent: Pick<AgentData, "provider" | "model">): string {
   const model = agent.model?.replace(/^harbor-[^/]*\//, "").trim();
-  return model ? `${name} · ${model}` : name;
+  return model || (PROVIDER_NAMES[agent.provider] ?? agent.provider);
 }
 
 /** 子会话默认并进主会话的卡片；showChildren 时各出各的卡，状态也各算各的。 */
