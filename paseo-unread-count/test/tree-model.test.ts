@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type AgentData, agentKey, agoText, type CardPlace } from "../client/board-model.ts";
-import { buildTree, moveProject, type WorkspaceInfo } from "../client/tree-model.ts";
+import { buildTree, moveInOrder, type WorkspaceInfo } from "../client/tree-model.ts";
 
 const T0 = "2026-12-10T08:00:00.000Z";
 const NO_FILTER = { text: "", hostId: null, project: null };
@@ -62,17 +62,26 @@ test("buildTree 只要看板认的工作区，筛选机器、项目、关键字"
 
 test("项目按拖出来的顺序排，没排过的新项目在最上面", () => {
   const items = [ws("a", { project: "A" }), ws("b", { project: "B", lastAt: "2026-12-10T09:00:00Z" }), ws("c", { project: "C" }), ws("n", { project: "New" })];
-  const names = (order: string[]) => buildTree(items, [], placesOf(...items), NO_FILTER, order).map((project) => project.name);
+  const names = (projects: string[]) => buildTree(items, [], placesOf(...items), NO_FILTER, { projects, workspaces: [] }).map((project) => project.name);
   assert.deepEqual(names([]), ["B", "A", "C", "New"]);
   assert.deepEqual(names(["C", "A", "B"]), ["New", "C", "A", "B"]);
 });
 
-test("moveProject 往下、往上拖，没显示的项目留着", () => {
-  assert.deepEqual(moveProject(["A", "B", "C"], [], "A", 3), ["B", "C", "A"]);
-  assert.deepEqual(moveProject(["A", "B", "C"], [], "A", 2), ["B", "A", "C"]);
-  assert.deepEqual(moveProject(["A", "B", "C"], [], "C", 0), ["C", "A", "B"]);
-  assert.deepEqual(moveProject(["A", "B", "C"], [], "B", 1), ["A", "B", "C"]);
-  assert.deepEqual(moveProject(["A", "C"], ["A", "X", "C"], "C", 0), ["C", "A", "X"]);
+test("工作区按拖出来的顺序排，没排过的在最上面；项目上数出没看的", () => {
+  const items = [ws("w1"), ws("w2"), ws("w3"), ws("w4", { lastAt: "2026-12-10T09:00:00Z" })];
+  const order = { projects: [], workspaces: [agentKey("h1", "w3"), agentKey("h1", "w1"), agentKey("h1", "w2")] };
+  const agents = [agent("x", { workspaceId: "w1", requiresAttention: true, attentionReason: "finished" }), agent("y", { workspaceId: "w2", requiresAttention: true, attentionReason: "finished" })];
+  const [project] = buildTree(items, agents, placesOf(...items), NO_FILTER, order);
+  assert.deepEqual(project!.workspaces.map((item) => item.info.id), ["w4", "w3", "w1", "w2"]);
+  assert.equal(project!.unseen, 2);
+});
+
+test("moveInOrder 往下、往上拖，没显示的项目留着", () => {
+  assert.deepEqual(moveInOrder(["A", "B", "C"], [], "A", 3), ["B", "C", "A"]);
+  assert.deepEqual(moveInOrder(["A", "B", "C"], [], "A", 2), ["B", "A", "C"]);
+  assert.deepEqual(moveInOrder(["A", "B", "C"], [], "C", 0), ["C", "A", "B"]);
+  assert.deepEqual(moveInOrder(["A", "B", "C"], [], "B", 1), ["A", "B", "C"]);
+  assert.deepEqual(moveInOrder(["A", "C"], ["A", "X", "C"], "C", 0), ["C", "A", "X"]);
 });
 
 test("agoText", () => {

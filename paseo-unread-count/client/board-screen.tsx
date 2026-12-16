@@ -172,6 +172,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const loading = hosts.some(
     (host) => host.status === "online" && (hostStates[host.serverId]?.status ?? "loading") === "loading",
   );
+  const treeOrder = useMemo(() => ({ projects: view.projectOrder, workspaces: view.workspaceOrder }), [view.projectOrder, view.workspaceOrder]);
   const tree = (bare: boolean, onCollapse?: () => void) => (
     <TreeView
       agents={agents}
@@ -183,8 +184,8 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
       onCollapse={onCollapse}
       onOpen={select}
       onOpenWorkspace={navigation ? (info) => navigation.openWorkspace({ workspaceId: info.id, serverId: info.hostId }) : null}
-      order={view.projectOrder}
-      onOrder={(projectOrder) => setView({ projectOrder })}
+      order={treeOrder}
+      onOrder={({ projects, workspaces }) => setView({ ...(projects ? { projectOrder: projects } : null), ...(workspaces ? { workspaceOrder: workspaces } : null) })}
     />
   );
   const shared = { placeOf, tagsOf, highlight, now, grouped: view.grouped, showHost, onRename: setRenaming, onArchive, selectedKey: card?.key ?? null, loading: loading || loadingArchived, searching: filter.text.trim() !== "", onOpen: select };

@@ -18,6 +18,7 @@ const viewSettings = defineSettings({
     excludedHosts: z.array(z.string()).default([]),
     excludedProjects: z.array(z.string()).default([]),
     projectOrder: z.array(z.string()).default([]),
+    workspaceOrder: z.array(z.string()).default([]),
   }),
 });
 export interface View {
@@ -34,9 +35,11 @@ export interface View {
   excludedProjects: string[];
   /** 「目录」里项目从上到下的顺序，拖出来的。 */
   projectOrder: string[];
+  /** 工作区（key）的顺序，各项目里分别拖，存在一起。 */
+  workspaceOrder: string[];
 }
 
-const DEFAULT: View = { showChildren: false, grouped: false, widths: [1, 1, 1, 0, 1], highlight: ["host"], plain: [], excludedHosts: [], excludedProjects: [], projectOrder: [] };
+const DEFAULT: View = { showChildren: false, grouped: false, widths: [1, 1, 1, 0, 1], highlight: ["host"], plain: [], excludedHosts: [], excludedProjects: [], projectOrder: [], workspaceOrder: [] };
 
 export function useView(): [View, (patch: Partial<View>) => void] {
   const settings = useSettings(viewSettings);

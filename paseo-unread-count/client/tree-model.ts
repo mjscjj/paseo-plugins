@@ -31,7 +31,15 @@ export interface TreeWorkspace {
 export interface TreeProject {
   name: string;
   workspaces: readonly TreeWorkspace[];
+  /** 名下跑完了还没看的会话一共几个。 */
+  unseen: number;
   lastMs: number;
+}
+
+/** 拖出来的顺序：项目按名字，工作区按 key。 */
+export interface TreeOrder {
+  projects: readonly string[];
+  workspaces: readonly string[];
 }
 
 /**
@@ -44,8 +52,8 @@ export function buildTree(
   agents: readonly AgentData[],
   places: ReadonlyMap<string, CardPlace>,
   filter: Filter,
-  /** 拖出来的项目顺序；没排过的新项目摆在最上面，按最近动过排。 */
-  order: readonly string[] = [],
+  /** 拖出来的顺序；没排过的新项目、新工作区摆在最上面，按（置顶、）最近动过排。 */
+  order: TreeOrder = { projects: [], workspaces: [] },
 ): TreeProject[] {
   const byWorkspace = new Map<string, AgentData[]>();
   for (const agent of agents) {
@@ -77,10 +85,13 @@ export function buildTree(
   return [...projects]
     .map(([name, list]) => ({
       name,
-      workspaces: list.sort((a, b) => Number(b.info.pinned) - Number(a.info.pinned) || b.lastMs - a.lastMs),
+      workspaces: list.sort(
+        (a, b) => rank(order.workspaces, a.key) - rank(order.workspaces, b.key) || Number(b.info.pinned) - Number(a.info.pinned) || b.lastMs - a.lastMs,
+      ),
+      unseen: list.reduce((sum, item) => sum + item.unseen, 0),
       lastMs: Math.max(...list.map((item) => item.lastMs)),
     }))
-    .sort((a, b) => rank(order, a.name) - rank(order, b.name) || b.lastMs - a.lastMs);
+    .sort((a, b) => rank(order.projects, a.name) - rank(order.projects, b.name) || b.lastMs - a.lastMs);
 }
 
 function rank(order: readonly string[], name: string): number {
@@ -88,10 +99,10 @@ function rank(order: readonly string[], name: string): number {
 }
 
 /**
- * 把正显示着的项目 name 拖到第 to 个（按拖之前的位置算，0 是最上面）。返回要存的完整顺序：显示着的照新顺序，
- * 筛选掉、暂时没显示的保留在原来记的顺序后面。
+ * 把正显示着的一项（项目名或工作区 key）拖到第 to 个（按拖之前的位置算，0 是最上面）。返回要存的完整顺序：显示着的照新顺序，
+ * 筛选掉、暂时没显示的（包括别的项目里的工作区）保留在原来记的顺序后面。
  */
-export function moveProject(shown: readonly string[], saved: readonly string[], name: string, to: number): string[] {
+export function moveInOrder(shown: readonly string[], saved: readonly string[], name: string, to: number): string[] {
   const rest = shown.filter((item) => item !== name);
   const at = Math.max(0, Math.min(to > shown.indexOf(name) ? to - 1 : to, rest.length));
   const next = [...rest.slice(0, at), name, ...rest.slice(at)];
