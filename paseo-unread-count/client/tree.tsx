@@ -3,7 +3,7 @@ import { useWorkspaces } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, Text, View, type ViewStyle } from "react-native";
-import { type AgentData, agentKey, agoText, type CardPlace, type Filter, isBlank, isWorking, keyOf, modelText, titleOf } from "./board-model.ts";
+import { type AgentData, agentKey, agoText, type CardPlace, type Filter, isPutBack, isWorking, keyOf, modelText, titleOf } from "./board-model.ts";
 import { buildTree, moveInOrder, type TreeOrder, type TreeProject, type TreeWorkspace, type WorkspaceInfo } from "./tree-model.ts";
 import { Button, type Colors, Label, TinyButton, useColors } from "./ui-bits.tsx";
 
@@ -36,17 +36,25 @@ function toInfo(workspace: PluginWorkspaceSnapshot): WorkspaceInfo {
   };
 }
 
-/** 小圆点：在跑的浅黄，跑完的绿（用户 12-17 定）；等批准橙、出错红。浅黄主题里没有，直接写。 */
+/**
+ * 小圆点跟卡片在哪一列走（用户 12-17 定）：正在干的黄，等我验收的绿，干完看过的不上色（灰）；等批准橙、出错红。黄色主题里没有，直接写。
+ */
 const RUNNING = "#fde047";
 type Dot = keyof Colors | typeof RUNNING;
+const DOT_RANK: readonly Dot[] = ["statusWarning", "statusDanger", RUNNING, "statusSuccess", "border"];
 
+/** 工作区的点：里面的会话哪个最要紧就用哪个；没有会话的照 Paseo 给的状态。 */
 const INDICATOR_COLORS: Record<WorkspaceInfo["indicator"], Dot> = {
   needs_input: "statusWarning",
   failed: "statusDanger",
   running: RUNNING,
   attention: "statusSuccess",
-  done: "statusSuccess",
+  done: "border",
 };
+function workspaceDot(item: TreeWorkspace): Dot {
+  if (item.agents.length === 0) return INDICATOR_COLORS[item.info.indicator];
+  return item.agents.map(agentColor).sort((a, b) => DOT_RANK.indexOf(a) - DOT_RANK.indexOf(b))[0]!;
+}
 
 function dotColor(colors: Colors, dot: Dot): string {
   return dot === RUNNING ? RUNNING : colors[dot];
@@ -60,9 +68,8 @@ function agentColor(agent: AgentData): Dot {
   if (agent.pendingPermissions.length > 0) return "statusWarning";
   if (agent.status === "error" || agent.attentionReason === "error") return "statusDanger";
   if (isWorking(agent)) return RUNNING;
-  // 新建了还没说过话的，没什么可完成的。
-  if (isBlank(agent)) return "border";
-  return "statusSuccess";
+  if (isUnseen(agent) || isPutBack(agent)) return "statusSuccess";
+  return "border";
 }
 
 interface Props {
@@ -238,7 +245,7 @@ function WorkspaceRows({
             right={onOpenWorkspace ? <TinyButton icon="SquareArrowOutUpRight" hint={`在 Paseo 里打开${info.name}`} onPress={() => onOpenWorkspace(info)} /> : null}
           >
             <Icon name={agents.length === 0 ? "Dot" : shown && !collapsed ? "ChevronDown" : "ChevronRight"} size={12} color={colors.foregroundMuted} />
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor(colors, INDICATOR_COLORS[info.indicator]) }} />
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor(colors, workspaceDot(item)) }} />
             <Label size={13} weight={item.unseen > 0 ? "600" : "400"} lines={1} style={{ flexShrink: 1 }}>
               {info.name}
             </Label>
