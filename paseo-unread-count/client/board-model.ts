@@ -354,9 +354,29 @@ export interface BackgroundLine {
 }
 
 /** 这张卡底下还在跑的子 Agent；没有就是 null。 */
-export function subagentsText(card: Card): string | null {
+/**
+ * 这个会话派出去过几个子任务、还有哪些在跑。spawned 是它的记录里「派子 Agent」调了几次；Paseo 里它名下的子会话也算。
+ * 都没有就不写。
+ */
+export function subagentsText(card: Card, spawned: number): { text: string; running: boolean } | null {
   const names = card.working.flatMap((agent) => [...(agent !== card.agent && isActive(agent) ? [titleOf(agent)] : []), ...agent.subagents]);
-  return names.length > 0 ? `${names.length} 个子 Agent 在跑：${names.join("、")}` : null;
+  const total = Math.max(spawned + card.children.length, names.length);
+  if (total === 0) return null;
+  return names.length > 0
+    ? { text: `子任务 ${total} 个，${names.length} 个在跑：${names.join("、")}`, running: true }
+    : { text: `子任务 ${total} 个，都跑完了`, running: false };
+}
+
+/** 记录里派子 Agent 的那几次调用（按调用 id 去重）。 */
+export function subAgentCalls(items: readonly TimelineItem[]): string[] {
+  return [...new Set(items.flatMap((item) => (item.type === "tool_call" && item.detail.type === "sub_agent" ? [item.callId] : [])))];
+}
+
+/** 这一轮跑了 30 分钟以上还没完（用户 12-17 定）：卡片上的时间标红。 */
+export const LONG_RUN_MS = 30 * 60_000;
+export function isLongRunning(card: Card, now: number): boolean {
+  if (card.working.length === 0) return false;
+  return now - Math.min(...card.working.map((agent) => millis(startedAt(agent)))) >= LONG_RUN_MS;
 }
 
 /** 同一种的写在一行里。 */

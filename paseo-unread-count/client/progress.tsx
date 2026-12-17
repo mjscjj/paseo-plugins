@@ -27,13 +27,14 @@ export function Progress({ agent }: { agent: AgentData }) {
 
 const ICON_OF: Record<string, string> = { agent: "Bot", monitor: "Radar", heartbeat: "AlarmClock" };
 
-/** 会话自己停了也还在的东西，一样一行，带颜色。 */
-export function StillThere({ kind, text }: BackgroundLine) {
+/** 会话自己停了也还在的东西，一样一行，带颜色；已经没在跑的（比如子任务都跑完了）用灰色。 */
+export function StillThere({ kind, text, muted }: BackgroundLine & { muted?: boolean }) {
   const colors = useColors();
+  const color = muted ? "foregroundMuted" : "statusSuccess";
   return (
     <View testID={`board-${kind}`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <Icon name={ICON_OF[kind] ?? "Terminal"} size={11} color={colors.statusSuccess} />
-      <Label size={11} color="statusSuccess" lines={1} style={{ flex: 1 }}>
+      <Icon name={ICON_OF[kind] ?? "Terminal"} size={11} color={colors[color]} />
+      <Label size={11} color={color} lines={1} style={{ flex: 1 }}>
         {text}
       </Label>
     </View>

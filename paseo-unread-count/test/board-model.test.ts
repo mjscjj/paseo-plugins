@@ -14,6 +14,8 @@ import {
   progressLines,
   sidebarLabel,
   subagentsText,
+  subAgentCalls,
+  isLongRunning,
   tagColors,
   timeText,
   toBoard,
@@ -91,9 +93,19 @@ test("子会话并进主会话的卡片，孙辈等批准也提醒，点开就�
 test("自己停了，派出去的子 Agent 还在跑：不算完成", () => {
   const card = cardOf(agent("p", { ...unseen, subagents: ["查资料"] }), agent("c", { parentKey: "h1/p", status: "running" }));
   assert.equal(card.column, "running");
-  assert.equal(subagentsText(card), "2 个子 Agent 在跑：查资料、c");
+  assert.deepEqual(subagentsText(card, 3), { text: "子任务 4 个，2 个在跑：查资料、c", running: true });
   assert.equal(timeText(card, NOW, null), "2 小时");
-  assert.equal(subagentsText(cardOf(agent("p", unseen))), null);
+  assert.equal(subagentsText(cardOf(agent("p", unseen)), 0), null);
+  assert.deepEqual(subagentsText(cardOf(agent("p", unseen)), 2), { text: "子任务 2 个，都跑完了", running: false });
+});
+
+test("派子 Agent 的调用按 id 数；在跑满 30 分钟时间标红", () => {
+  const call = (callId: string, type: string) => ({ type: "tool_call", callId, name: "Agent", status: "completed", error: null, detail: { type } }) as unknown as TimelineItem;
+  assert.deepEqual(subAgentCalls([call("a", "sub_agent"), call("a", "sub_agent"), call("b", "shell"), call("c", "sub_agent")]), ["a", "c"]);
+  const started = (minutes: number) => cardOf(agent("p", { status: "running", lastUserMessageAt: new Date(NOW - minutes * 60_000).toISOString() }));
+  assert.equal(isLongRunning(started(29), NOW), false);
+  assert.equal(isLongRunning(started(30), NOW), true);
+  assert.equal(isLongRunning(cardOf(agent("p", unseen)), NOW), false);
 });
 
 test("后台脚本只做标记，不影响在哪一列；同一种写一行", () => {

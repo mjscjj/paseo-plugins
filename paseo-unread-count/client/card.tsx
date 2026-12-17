@@ -1,13 +1,13 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { type AgentData, modelText, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
+import { type AgentData, modelText, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isLongRunning, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
 import { useCardDrag } from "./card-drag.tsx";
 import { CompactAgent } from "./compact.tsx";
 import { ContextRing } from "./context-ring.tsx";
 import { Background, Progress, StillThere } from "./progress.tsx";
 import { type Tag, TagText } from "./tags.tsx";
-import { useEndedAt } from "./timeline.ts";
+import { useEndedAt, useSpawned } from "./timeline.ts";
 import { type Colors, Label, TinyButton, useColors } from "./ui-bits.tsx";
 
 export const ALERT_COLORS: Record<Alert["kind"], keyof Colors> = {
@@ -53,7 +53,8 @@ export const CardView = memo(function CardView({
   const time = timeText(card, now, useEndedAt(agent));
   const family = [agent, ...card.children];
   const working = family.find(isActive) ?? family.find(isWorking);
-  const subagents = subagentsText(card);
+  const subagents = subagentsText(card, useSpawned(agent));
+  const long = isLongRunning(card, now);
   return (
     <View
       {...drag.handlers}
@@ -101,15 +102,15 @@ export const CardView = memo(function CardView({
             </Label>
             {time ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
-                <Icon name="Clock" size={11} color={colors.foregroundMuted} />
-                <Label size={11} color="foregroundMuted" lines={1}>
+                <Icon name="Clock" size={11} color={long ? colors.statusDanger : colors.foregroundMuted} />
+                <Label size={11} color={long ? "statusDanger" : "foregroundMuted"} weight={long ? "600" : "400"} lines={1}>
                   {time}
                 </Label>
               </View>
             ) : null}
           </View>
           {working ? <Progress agent={working} /> : null}
-          {subagents ? <StillThere kind="agent" text={subagents} /> : null}
+          {subagents ? <StillThere kind="agent" text={subagents.text} muted={!subagents.running} /> : null}
           {family.map((item) => (item.background > 0 ? <Background key={item.id} agent={item} /> : null))}
         </View>
         {percent === null ? null : (
