@@ -32,6 +32,7 @@ import {
 import { ALERT_COLORS, CardView } from "./card.tsx";
 import { CardDragArea } from "./card-drag.tsx";
 import { ChatDrawer } from "./chat-drawer.tsx";
+import { DrawerFrame } from "./drawer-frame.tsx";
 import { Columns } from "./columns.tsx";
 import { Filters, type Option } from "./filters.tsx";
 import { type Host, useMachines } from "./hosts.ts";
@@ -123,6 +124,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
     if (toSee.length > unseen.length) setToSee(unseen.map(keyOf));
   }, [toSee, unseen]);
 
+  const [boardWidth, setBoardWidth] = useState(0);
   const [renaming, setRenaming] = useState<AgentData | null>(null);
 
   const toast = useToast();
@@ -209,7 +211,11 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
 
   return (
     <ColorsProvider value={theme.colors}>
-      <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }} testID="board">
+      <View
+        style={{ flex: 1, backgroundColor: theme.colors.surface0 }}
+        testID="board"
+        onLayout={(event) => setBoardWidth(event.nativeEvent.layout.width)}
+      >
         {/* 浮层开着时，点看板的空白处就收回；卡片和按钮自己接住点击，不受影响。 */}
         <View
           style={{ flex: 1, minHeight: 0 }}
@@ -260,27 +266,11 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
         {unseen.map((item) => (
           <MarkSeen key={keyOf(item)} agent={item} />
         ))}
-        {drawer ? (
-          <View
-            style={{
-              position: "absolute",
-              top: 0,
-              right: 0,
-              bottom: 0,
-              ...(compact
-                ? { left: 0 }
-                : {
-                    width: "58%",
-                    minWidth: 420,
-                    maxWidth: 860,
-                    borderLeftWidth: 1,
-                    borderColor: theme.colors.border,
-                    boxShadow: "-8px 0 28px rgba(0, 0, 0, 0.18)",
-                  }),
-            }}
-          >
+        {drawer && compact ? <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>{drawer}</View> : null}
+        {drawer && !compact ? (
+          <DrawerFrame width={view.drawerWidth} boardWidth={boardWidth} onWidth={(drawerWidth) => setView({ drawerWidth })}>
             {drawer}
-          </View>
+          </DrawerFrame>
         ) : null}
       </View>
     </ColorsProvider>

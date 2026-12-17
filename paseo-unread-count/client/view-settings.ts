@@ -19,6 +19,7 @@ const viewSettings = defineSettings({
     excludedProjects: z.array(z.string()).default([]),
     projectOrder: z.array(z.string()).default([]),
     workspaceOrder: z.array(z.string()).default([]),
+    drawerWidth: z.number().nullable().default(null),
   }),
 });
 export interface View {
@@ -37,9 +38,11 @@ export interface View {
   projectOrder: string[];
   /** 工作区（key）的顺序，各项目里分别拖，存在一起。 */
   workspaceOrder: string[];
+  /** 电脑上聊天浮层拖出来的宽度（像素），null 是默认。 */
+  drawerWidth: number | null;
 }
 
-const DEFAULT: View = { showChildren: false, grouped: false, widths: [1, 1, 1, 0, 1], highlight: ["host"], plain: [], excludedHosts: [], excludedProjects: [], projectOrder: [], workspaceOrder: [] };
+const DEFAULT: View = { showChildren: false, grouped: false, widths: [1, 1, 1, 0, 1], highlight: ["host"], plain: [], excludedHosts: [], excludedProjects: [], projectOrder: [], workspaceOrder: [], drawerWidth: null };
 
 export function useView(): [View, (patch: Partial<View>) => void] {
   const settings = useSettings(viewSettings);
