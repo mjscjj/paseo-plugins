@@ -51,7 +51,7 @@ Paseo 里连了几台机器，就在每台上各做一次。
 node ~/.local/lib/paseo-bb-queue/scripts/verify-live.mjs
 ```
 
-输出 `{"ok":true,...}` 就说明插件和垫片都在工作。
+输出 `{"ok":true,...}` 就说明插件和垫片都在工作。该脚本仅适用于独立 CLI 安装。桌面版可在忙碌会话里发 `cc 测试`，确认 CC 队列中出现去掉前缀的消息，随即撤回。
 
 ### 卸载
 
@@ -63,7 +63,7 @@ bash ~/.local/lib/paseo-bb-queue/uninstall.sh
 
 ### 工作原理和限制
 
-由两部分组成：
+插件和 daemon 垫片各自处理不同的发送入口。
 
 - `plugin/`：标准 Paseo 插件。负责服务端队列、调度和存盘，以及输入框按钮、面板、`/bb` 命令。
 - `shim/`：daemon 垫片，通过 `NODE_OPTIONS=--import .../shim/register.mjs` 加载。它把客户端发来的 `bb ` 开头的消息改交给插件排队。Paseo 插件接口目前没有“消息发出前”的钩子，所以需要垫片。
@@ -74,7 +74,7 @@ bash ~/.local/lib/paseo-bb-queue/uninstall.sh
 |---|---|
 | Linux，systemd 用户服务 `paseo.service` | 完整支持（已验证） |
 | 命令行启动（`paseo daemon start`，没有 systemd） | 完整支持。安装脚本会用 `NODE_OPTIONS=... paseo daemon start` 重启 daemon；机器重启后要自己带上这个变量启动 |
-| Paseo 桌面版托管的 daemon | 只有面板模式：面板和 `/bb` 可用，`bb ` 前缀只在 Agent 忙、默认发送为「排队」时生效 |
+| Paseo 桌面版托管的 daemon | 在 Paseo 0.21.2 桌面客户端加载插件后，普通发送和排队发送都会在进入原生队列前分流 `bb `、`cc `。CLI 等其他发送端仍需要 daemon 垫片 |
 
 垫片依赖 Paseo 内部的通信实现，Paseo 大版本升级后可能失效。失效时 daemon 日志里会出现 `[bb-queue-shim] ERROR`，这时 `bb ` 前缀会退化成普通消息，面板和 `/bb` 仍然可用。已在 Paseo 0.17.4 上测试，需要 Node.js ≥ 20.6。
 
@@ -127,7 +127,7 @@ bash ~/.local/lib/paseo-bb-queue/uninstall.sh
 
 ### How it works
 
-`plugin/` is a regular Paseo plugin (queue store, scheduler, UI, `/bb`). `shim/` is loaded into the daemon through `NODE_OPTIONS=--import` and reroutes `bb `-prefixed sends to the plugin, because the plugin API has no pre-send hook yet. Full support on systemd and CLI-started daemons; desktop-managed daemons get panel mode only. The shim relies on Paseo internals and was tested on Paseo 0.17.4 (Node.js ≥ 20.6). If it breaks after a Paseo upgrade, the daemon log shows `[bb-queue-shim] ERROR` and `bb ` messages are sent as normal messages.
+`plugin/` is a regular Paseo plugin (queue store, scheduler, UI, `/bb`). `shim/` is loaded into the daemon through `NODE_OPTIONS=--import` and reroutes `bb `-prefixed sends to the plugin, because the plugin API has no pre-send hook yet. Paseo Desktop 0.21.2 routes `bb ` and `cc ` from the client plugin before native enqueue. Other senders such as CLI clients still require the daemon shim. The shim relies on Paseo internals and was tested on Paseo 0.17.4 (Node.js ≥ 20.6). If it breaks after a Paseo upgrade, the daemon log shows `[bb-queue-shim] ERROR` and `bb ` messages are sent as normal messages.
 
 Options: `BB_QUEUE_RESTART=idle|now|no`, `BB_QUEUE_REF`, `BB_QUEUE_DIR`, `BB_QUEUE_REPO`, `PASEO_HOME`.
 
