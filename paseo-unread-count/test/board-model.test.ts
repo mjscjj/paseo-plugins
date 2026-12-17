@@ -11,7 +11,6 @@ import {
   groupDays,
   isRecent,
   matches,
-  progressLines,
   sidebarLabel,
   subagentsText,
   subAgentCalls,
@@ -221,20 +220,6 @@ test("跑了多久：在跑的算到现在，跑完的算到最后一条记录",
   assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: T1 })), NOW, T1), "1 小时 · 1 小时前");
   assert.equal(timeText(cardOf(agent("a", { ...unseen, attentionTimestamp: at(NOW - 5000) })), NOW, null), "刚刚");
   assert.equal(timeText(cardOf(agent("a", { pendingPermissions: [shell] })), NOW, T1), "1 小时");
-});
-
-test("在跑的过程：最近说的三句话，再加之后的工具，只看这一轮", () => {
-  const say = (text: string) => ({ type: "assistant_message", text }) as const;
-  const think = (text: string) => ({ type: "reasoning", text }) as const;
-  const tool = (detail: object, status = "completed", name = "Bash") => ({ type: "tool_call", callId: "c", name, status, error: null, detail }) as unknown as TimelineItem;
-  const sh = { type: "shell", command: "npm test\nls" };
-  const s = (text: string) => ({ kind: "say", text });
-  const note = tool({ type: "plain_text" }, "completed", "task_notification");
-  const turn = [say("上一轮"), { type: "user_message", text: "再来" } as const, say("一"), think("想一下"), say("**二**\n行"), tool(sh), say("三"), say("![Image](file:///a.png)"), say("四"), tool(sh), note, tool(sh), tool({ type: "read", filePath: "a" })];
-  assert.deepEqual(progressLines(turn, true), [s("二 行"), s("三"), s("四"), { kind: "tool", text: "运行了 2 个命令，读了 1 个文件" }]);
-  assert.deepEqual(progressLines([say("一"), tool(sh), tool(sh, "running")], true), [s("一"), { kind: "tool", text: "正在运行 npm test" }]);
-  assert.deepEqual(progressLines([tool(sh), tool({ type: "unknown" })], true), [{ kind: "tool", text: "运行了 1+ 个命令，用了 1+ 次其他工具" }]);
-  assert.deepEqual(progressLines([tool(sh), say("完")], false), [s("完")]);
 });
 
 test("已归档：不管原来什么状态，按归档时间排", () => {

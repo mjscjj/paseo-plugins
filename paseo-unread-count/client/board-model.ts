@@ -291,59 +291,6 @@ function firstLine(text: string | null): string {
   return text?.trim().split("\n")[0] ?? "";
 }
 
-// ── 在跑的过程 ──────────────────────────────────────
-
-export interface ProgressLine {
-  kind: "say" | "tool";
-  text: string;
-}
-
-const TOOL_TEXT: Record<string, (count: string) => string> = {
-  shell: (count) => `运行了 ${count} 个命令`,
-  read: (count) => `读了 ${count} 个文件`,
-  edit: (count) => `改了 ${count} 处文件`,
-  search: (count) => `搜了 ${count} 次`,
-  other: (count) => `用了 ${count} 次其他工具`,
-};
-
-/** 这一轮最近说的三句话，再加最后一句之后动的工具。truncated：前面还有没读进来的。 */
-export function progressLines(items: readonly TimelineItem[], truncated: boolean): ProgressLine[] {
-  const said: string[] = [];
-  let tools: Tool[] = [];
-  for (const item of items) {
-    if (item.type === "user_message") {
-      said.length = 0;
-      tools = [];
-      truncated = false;
-    } else if (item.type === "tool_call" && item.name !== "task_notification") {
-      tools.push(item);
-    } else if (item.type === "assistant_message") {
-      const text = item.text.replace(/!\[[^\]]*\]\([^)]*\)|[*`#]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
-      if (!text) continue;
-      said.push(text);
-      tools = [];
-    }
-  }
-  const lines: ProgressLine[] = said.slice(-3).map((text) => ({ kind: "say", text }));
-  if (tools.length > 0) lines.push({ kind: "tool", text: toolsText(tools, truncated && said.length === 0) });
-  return lines;
-}
-
-type Tool = Extract<TimelineItem, { type: "tool_call" }>;
-
-function toolsText(tools: readonly Tool[], more: boolean): string {
-  const current = tools.at(-1)!;
-  if (current.status === "running") {
-    return `${current.detail.type === "shell" ? "正在运行" : `正在用 ${current.name}`} ${detailText(current.detail)}`.trim();
-  }
-  const counts = new Map<string, number>();
-  for (const { detail } of tools) {
-    const kind = detail.type === "write" ? "edit" : detail.type in TOOL_TEXT ? detail.type : "other";
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  }
-  return [...counts].map(([kind, count]) => TOOL_TEXT[kind]!(`${count}${more ? "+" : ""}`)).join("，");
-}
-
 // ── 后台还留着什么 ──────────────────────────────────
 
 const BACKGROUND_TEXT: Record<string, string> = { shell: "后台脚本", monitor: "监视", heartbeat: "定时任务", other: "后台" };

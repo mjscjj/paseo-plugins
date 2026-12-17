@@ -1,11 +1,11 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { type AgentData, modelText, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isLongRunning, isWorking, subagentsText, timeText, titleOf } from "./board-model.ts";
+import { type AgentData, modelText, type Alert, ALERT_LABELS, type Card, type CardPlace, contextPercent, isActive, isLongRunning, subagentsText, timeText, titleOf } from "./board-model.ts";
 import { useCardDrag } from "./card-drag.tsx";
 import { CompactAgent } from "./compact.tsx";
 import { ContextRing } from "./context-ring.tsx";
-import { Background, Progress, StillThere } from "./progress.tsx";
+import { Background, StillThere } from "./progress.tsx";
 import { type Tag, TagText } from "./tags.tsx";
 import { useEndedAt, useSpawned } from "./timeline.ts";
 import { type Colors, Label, TinyButton, useColors } from "./ui-bits.tsx";
@@ -16,7 +16,7 @@ export const ALERT_COLORS: Record<Alert["kind"], keyof Colors> = {
   retry: "statusWarning",
 };
 
-/** 一张卡：名字、在哪、用的哪家哪个模型、跑了多久、上下文用量；点哪里都是打开聊天。要批准、出错、等待重试的多一行醒目的说明；在跑的多三行过程。 */
+/** 一张卡：名字、在哪、用的哪个模型、跑了多久、上下文用量；点哪里都是打开聊天。要批准、出错、等待重试的多一行醒目的说明；派过子任务、后台挂着东西的各一行。 */
 export const CardView = memo(function CardView({
   card,
   place,
@@ -52,7 +52,6 @@ export const CardView = memo(function CardView({
   };
   const time = timeText(card, now, useEndedAt(agent));
   const family = [agent, ...card.children];
-  const working = family.find(isActive) ?? family.find(isWorking);
   const subagents = subagentsText(card, useSpawned(agent));
   const long = isLongRunning(card, now);
   return (
@@ -109,7 +108,6 @@ export const CardView = memo(function CardView({
               </View>
             ) : null}
           </View>
-          {working ? <Progress agent={working} /> : null}
           {subagents ? <StillThere kind="agent" text={subagents.text} muted={!subagents.running} /> : null}
           {family.map((item) => (item.background > 0 ? <Background key={item.id} agent={item} /> : null))}
         </View>
