@@ -73,7 +73,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const now = useNow();
   const { agents, cards, hostStates } = useBoard(places, now, view.showChildren);
   const [tab, setTab] = useState<PaneId>("running");
-  const { archived, loading: loadingArchived } = useArchived(hosts, agents.length, compact ? tab === "archived" : view.widths[3]! > 0);
+  const { archived, loading: loadingArchived } = useArchived(hosts, agents.length, compact ? tab === "archived" : view.widths[PANE_IDS.indexOf("archived")]! > 0);
   const archivedCards = useMemo(() => {
     // 刚被放回来的，归档列表还没来得及重读。
     const active = new Set(agents.map(keyOf));

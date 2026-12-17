@@ -5,9 +5,9 @@ import type { AgentPermissionRequest, BackgroundItem, TimelineItem } from "./pas
 
 export type ColumnId = "running" | "review" | "done" | "archived";
 export const COLUMN_IDS: readonly ColumnId[] = ["running", "review", "done", "archived"];
-/** 看板上并排的几块：四列卡片，最右边再加「目录」（项目 → 工作区 → 会话）。 */
+/** 看板上从左到右的几块：四列卡片，「目录」（项目 → 工作区 → 会话）夹在「等我验收」和「已完成」中间（用户 12-17 定）。 */
 export type PaneId = ColumnId | "tree";
-export const PANE_IDS: readonly PaneId[] = [...COLUMN_IDS, "tree"];
+export const PANE_IDS: readonly PaneId[] = ["running", "review", "tree", "done", "archived"];
 
 /** Paseo 会话里看板用到的字段。 */
 export interface AgentData {

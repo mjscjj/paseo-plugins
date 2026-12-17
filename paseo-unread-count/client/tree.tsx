@@ -3,7 +3,7 @@ import { useWorkspaces } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, Text, View, type ViewStyle } from "react-native";
-import { type AgentData, agentKey, agoText, type CardPlace, type Filter, isWorking, keyOf, modelText, titleOf } from "./board-model.ts";
+import { type AgentData, agentKey, agoText, type CardPlace, type Filter, isBlank, isWorking, keyOf, modelText, titleOf } from "./board-model.ts";
 import { buildTree, moveInOrder, type TreeOrder, type TreeProject, type TreeWorkspace, type WorkspaceInfo } from "./tree-model.ts";
 import { Button, type Colors, Label, TinyButton, useColors } from "./ui-bits.tsx";
 
@@ -39,24 +39,33 @@ function toInfo(workspace: PluginWorkspaceSnapshot): WorkspaceInfo {
   };
 }
 
-const INDICATOR_COLORS: Record<WorkspaceInfo["indicator"], keyof Colors> = {
+/** 小圆点：在跑的浅黄，跑完的绿（用户 12-17 定）；等批准橙、出错红。浅黄主题里没有，直接写。 */
+const RUNNING = "#fde047";
+type Dot = keyof Colors | typeof RUNNING;
+
+const INDICATOR_COLORS: Record<WorkspaceInfo["indicator"], Dot> = {
   needs_input: "statusWarning",
   failed: "statusDanger",
-  running: "accent",
+  running: RUNNING,
   attention: "statusSuccess",
-  done: "border",
+  done: "statusSuccess",
 };
+
+function dotColor(colors: Colors, dot: Dot): string {
+  return dot === RUNNING ? RUNNING : colors[dot];
+}
 
 function isUnseen(agent: AgentData): boolean {
   return agent.requiresAttention && agent.attentionReason === "finished";
 }
 
-function agentColor(agent: AgentData): keyof Colors {
+function agentColor(agent: AgentData): Dot {
   if (agent.pendingPermissions.length > 0) return "statusWarning";
   if (agent.status === "error" || agent.attentionReason === "error") return "statusDanger";
-  if (isWorking(agent)) return "accent";
-  if (agent.requiresAttention) return "statusSuccess";
-  return "border";
+  if (isWorking(agent)) return RUNNING;
+  // 新建了还没说过话的，没什么可完成的。
+  if (isBlank(agent)) return "border";
+  return "statusSuccess";
 }
 
 interface Props {
@@ -74,7 +83,7 @@ interface Props {
 }
 
 /**
- * 看板最右边的「目录」：跟 Paseo 左边一样，项目 → 工作区，工作区下面再列出会话。
+ * 看板上的「目录」（在「等我验收」和「已完成」中间）：跟 Paseo 左边一样，项目 → 工作区，工作区下面再列出会话。
  * 点会话在右边浮层里聊；工作区右边的小箭头去 Paseo 完整窗口打开那个工作区（在那儿新开会话、看文件）。
  * 跑完了还没看的会话，项目、工作区、会话三层都标出来。电脑上按住项目名、工作区上下拖能调顺序，记在这台设备上。
  */
@@ -232,7 +241,7 @@ function WorkspaceRows({
             right={onOpenWorkspace ? <TinyButton icon="SquareArrowOutUpRight" hint={`在 Paseo 里打开${info.name}`} onPress={() => onOpenWorkspace(info)} /> : null}
           >
             <Icon name={agents.length === 0 ? "Dot" : shown && !collapsed ? "ChevronDown" : "ChevronRight"} size={12} color={colors.foregroundMuted} />
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors[INDICATOR_COLORS[info.indicator]] }} />
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor(colors, INDICATOR_COLORS[info.indicator]) }} />
             <Label size={13} weight={item.unseen > 0 ? "600" : "400"} lines={1} style={{ flexShrink: 1 }}>
               {info.name}
             </Label>
@@ -260,7 +269,7 @@ function WorkspaceRows({
             const unseen = isUnseen(agent);
             return (
               <Row key={key} indent={44} onPress={() => onOpen(key)} selected={key === selectedKey} hint={titleOf(agent)}>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors[agentColor(agent)] }} />
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: dotColor(colors, agentColor(agent)) }} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Label size={12} weight={unseen ? "600" : "400"} lines={1}>
                     {unseen ? <UnseenTag /> : null}
