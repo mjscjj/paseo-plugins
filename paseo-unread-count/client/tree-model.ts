@@ -6,10 +6,7 @@ export interface WorkspaceInfo {
   id: string;
   project: string;
   name: string;
-  branch: string | null;
   indicator: "needs_input" | "failed" | "running" | "attention" | "done";
-  additions: number;
-  deletions: number;
   pinned: boolean;
   /** 最后一次发话的时间，没有就用创建时间；都没有是空串。 */
   lastAt: string;
@@ -45,7 +42,7 @@ export interface TreeOrder {
 /**
  * 跟 Paseo 左边一样按项目分组，项目下面是工作区，工作区下面是会话。同名项目在几台机器上的合成一组，工作区上写是哪台机器。
  * 只算看板认的工作区（places 里有的：没归档、没被排除）。筛选跟卡片一样：机器、项目、关键字；
- * 关键字对上项目、工作区、分支、机器名就整个工作区留下，否则只留标题对上的会话。
+ * 关键字对上项目、工作区、机器名就整个工作区留下，否则只留标题对上的会话。
  */
 export function buildTree(
   workspaces: readonly WorkspaceInfo[],
@@ -71,7 +68,7 @@ export function buildTree(
     if (!place) continue;
     if (filter.hostId && info.hostId !== filter.hostId) continue;
     if (filter.project && info.project !== filter.project) continue;
-    const where = [info.project, info.name, info.branch ?? "", place.host].join(" ");
+    const where = [info.project, info.name, place.host].join(" ");
     let list = (byWorkspace.get(key) ?? []).slice().sort((a, b) => millis(b.updatedAt) - millis(a.updatedAt));
     if (!hits(where)) {
       list = list.filter((agent) => hits(`${where} ${titleOf(agent)} ${agent.provider} ${agent.model ?? ""}`));

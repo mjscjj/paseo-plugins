@@ -30,10 +30,7 @@ function toInfo(workspace: PluginWorkspaceSnapshot): WorkspaceInfo {
     id: workspace.id,
     project: workspace.projectDisplayName,
     name: workspace.title ?? workspace.name,
-    branch: workspace.branch,
     indicator: workspace.indicator,
-    additions: workspace.diffStat?.additions ?? 0,
-    deletions: workspace.diffStat?.deletions ?? 0,
     pinned: workspace.pinnedAt !== null,
     lastAt: workspace.lastPromptAt ?? workspace.createdAt ?? "",
   };
@@ -245,16 +242,6 @@ function WorkspaceRows({
             <Label size={13} weight={item.unseen > 0 ? "600" : "400"} lines={1} style={{ flexShrink: 1 }}>
               {info.name}
             </Label>
-            {info.branch && info.branch !== info.name ? (
-              <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 2 }}>
-                {info.branch}
-              </Label>
-            ) : null}
-            {info.additions + info.deletions > 0 ? (
-              <Label size={11} color="foregroundMuted">
-                <Label size={11} color="statusSuccess">{`+${info.additions}`}</Label> <Label size={11} color="statusDanger">{`-${info.deletions}`}</Label>
-              </Label>
-            ) : null}
             <View style={{ flex: 1 }} />
             {item.unseen > 0 ? <UnseenBadge count={item.unseen} /> : null}
             <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>

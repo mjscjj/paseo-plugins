@@ -14,7 +14,7 @@ function agent(id: string, patch: Partial<AgentData> = {}): AgentData {
   };
 }
 function ws(id: string, patch: Partial<WorkspaceInfo> = {}): WorkspaceInfo {
-  return { hostId: "h1", id, project: "yanling", name: id, branch: null, indicator: "done", additions: 0, deletions: 0, pinned: false, lastAt: T0, ...patch };
+  return { hostId: "h1", id, project: "yanling", name: id, indicator: "done", pinned: false, lastAt: T0, ...patch };
 }
 function placesOf(...items: WorkspaceInfo[]): Map<string, CardPlace> {
   return new Map(items.map((item) => [agentKey(item.hostId, item.id), { project: item.project, workspace: item.name, host: item.hostId === "h1" ? "dev1" : "mac2" }]));
@@ -47,15 +47,15 @@ test("buildTree 按项目分组，工作区按最近动过排，置顶的在最�
 });
 
 test("buildTree 只要看板认的工作区，筛选机器、项目、关键字", () => {
-  const items = [ws("w1", { branch: "feat-login" }), ws("w2"), ws("gone"), ws("p1", { project: "paseo", hostId: "h2" })];
+  const items = [ws("w1", { name: "feat-login" }), ws("w2"), ws("gone"), ws("p1", { project: "paseo", hostId: "h2" })];
   const places = placesOf(items[0]!, items[1]!, items[3]!);
   const agents = [agent("修登录"), agent("写文档", { workspaceId: "w2" })];
   assert.equal(buildTree(items, agents, places, NO_FILTER).flatMap((project) => project.workspaces).length, 3);
   assert.deepEqual(buildTree(items, agents, places, { ...NO_FILTER, hostId: "h2" }).map((project) => project.name), ["paseo"]);
   assert.deepEqual(buildTree(items, agents, places, { ...NO_FILTER, project: "yanling" }).map((project) => project.name), ["yanling"]);
-  // 对上分支：整个工作区留下；对上会话标题：只留那个会话。
-  const byBranch = buildTree(items, agents, places, { ...NO_FILTER, text: "feat" });
-  assert.deepEqual(byBranch.flatMap((project) => project.workspaces.map((item) => item.info.id)), ["w1"]);
+  // 对上工作区名：整个工作区留下；对上会话标题：只留那个会话。
+  const byName = buildTree(items, agents, places, { ...NO_FILTER, text: "feat" });
+  assert.deepEqual(byName.flatMap((project) => project.workspaces.map((item) => item.info.id)), ["w1"]);
   const byTitle = buildTree(items, [...agents, agent("别的", { workspaceId: "w2" })], places, { ...NO_FILTER, text: "文档" });
   assert.deepEqual(byTitle.flatMap((project) => project.workspaces.flatMap((item) => item.agents.map((one) => one.id))), ["写文档"]);
 });
