@@ -58,7 +58,7 @@ export function ChatDrawer({
     <View style={{ flex: 1, minWidth: 0, backgroundColor: colors.surface0 }} testID="board-chat">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 14, paddingRight: 6, paddingTop: 2 }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          {agentIndicator(agent) === "running" ? <RunningIndicator labeled /> : null}
+          {agentIndicator(agent) === "running" ? <RunningIndicator /> : null}
           <Label size={14} weight="600" lines={1} style={{ flexShrink: 1 }}>
             {titleOf(agent)}
           </Label>

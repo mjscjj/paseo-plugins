@@ -38,19 +38,11 @@ export function Label({
   );
 }
 
-/** 深浅主题都用亮黄底，转动交给系统，避免每帧刷新目录。 */
-export function RunningIndicator({ labeled = false }: { labeled?: boolean }) {
+export function RunningIndicator() {
+  const colors = useColors();
   return (
-    <View
-      accessibilityLabel="运行中"
-      style={{
-        flexShrink: 0, height: labeled ? 22 : 18, width: labeled ? undefined : 18,
-        flexDirection: "row", alignItems: "center", justifyContent: "center",
-        backgroundColor: "#fde047", borderRadius: 11, paddingRight: labeled ? 7 : 0, paddingLeft: labeled ? 2 : 0,
-      }}
-    >
-      <ActivityIndicator color="#422b00" size="small" style={{ transform: [{ scale: 0.7 }] }} />
-      {labeled ? <Label size={11} weight="700" style={{ color: "#422b00" }}>运行中</Label> : null}
+    <View accessibilityLabel="运行中" style={{ width: 18, height: 18, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+      <ActivityIndicator color={colors.foreground} size="small" style={{ transform: [{ scale: 0.7 }] }} />
     </View>
   );
 }
