@@ -86,6 +86,17 @@ export function isWorking(agent: AgentData): boolean {
   return isActive(agent) || agent.subagents.length > 0;
 }
 
+/** 目录、聊天标题和会话标签共用，等待批准和出错优先于运行中。 */
+export type AgentIndicator = "needs_input" | "failed" | "running" | "attention" | "done";
+
+export function agentIndicator(agent: AgentData): AgentIndicator {
+  if (agent.pendingPermissions.length > 0) return "needs_input";
+  if (agent.status === "error" || agent.attentionReason === "error") return "failed";
+  if (isWorking(agent)) return "running";
+  if ((agent.requiresAttention && agent.attentionReason === "finished") || isPutBack(agent)) return "attention";
+  return "done";
+}
+
 /** 新建了但还没说过话的空会话。 */
 export function isBlank(agent: AgentData): boolean {
   return agent.lastUserMessageAt === null && !agent.title && !isActive(agent);

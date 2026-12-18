@@ -1,4 +1,4 @@
-import { type AgentData, agentKey, type CardPlace, type Filter, isWorking, titleOf } from "./board-model.ts";
+import { type AgentData, type AgentIndicator, agentIndicator, agentKey, type CardPlace, type Filter, isWorking, titleOf } from "./board-model.ts";
 
 /** 目录里一个工作区要用到的字段，从 Paseo 的工作区快照里取。 */
 export interface WorkspaceInfo {
@@ -6,7 +6,7 @@ export interface WorkspaceInfo {
   id: string;
   project: string;
   name: string;
-  indicator: "needs_input" | "failed" | "running" | "attention" | "done";
+  indicator: AgentIndicator;
   pinned: boolean;
   /** 最后一次发话的时间，没有就用创建时间；都没有是空串。 */
   lastAt: string;
@@ -23,6 +23,14 @@ export interface TreeWorkspace {
   /** 跑完了还没看的会话有几个。 */
   unseen: number;
   lastMs: number;
+}
+
+const PRIORITY: readonly AgentIndicator[] = ["needs_input", "failed", "running", "attention", "done"];
+
+export function workspaceIndicator(item: TreeWorkspace): AgentIndicator {
+  if (item.agents.length === 0) return item.info.indicator;
+  const states = item.agents.map(agentIndicator);
+  return PRIORITY.find((state) => states.includes(state)) ?? "done";
 }
 
 export interface TreeProject {

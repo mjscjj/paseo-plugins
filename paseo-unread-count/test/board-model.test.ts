@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  agentIndicator,
   modelText,
   type AgentData,
   backgroundLines,
@@ -40,6 +41,18 @@ const failed = { status: "error", requiresAttention: true, attentionReason: "err
 const waiting = (at: string, turn = T0) => ({ "auto-retry.waiting": { at, attempt: 1, max: 3, turn } });
 const cardOf = (...agents: AgentData[]) => buildCards(agents, NOW)[0]!;
 const columnOf = (...agents: AgentData[]) => cardOf(...agents)?.column;
+
+test("目录和聊天只在执行时转动，审批和报错优先，跑完区分待验收和已完成", () => {
+  const state = (patch: Partial<AgentData>) => agentIndicator(agent("a", patch));
+  assert.equal(state({ status: "initializing" }), "running");
+  assert.equal(state({ ...unseen, status: "running" }), "running");
+  assert.equal(state({ subagents: ["测试"] }), "running");
+  assert.equal(state({ status: "running", pendingPermissions: [shell] }), "needs_input");
+  assert.equal(state({ ...failed, subagents: ["测试"] }), "failed");
+  assert.equal(state(unseen), "attention");
+  assert.equal(state({ metadata: { [REVIEW_KEY]: { turn: T0 } } }), "attention");
+  assert.equal(state({}), "done");
+});
 
 test("单个会话进哪一列", () => {
   assert.equal(columnOf(agent("a", unseen)), "review");

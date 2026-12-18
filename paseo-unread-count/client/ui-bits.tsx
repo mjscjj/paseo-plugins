@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { Pressable, type StyleProp, Text, type TextStyle, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, View, type StyleProp, Text, type TextStyle, type ViewStyle } from "react-native";
 
 export type Colors = PluginTheme["colors"];
 const ColorsContext = createContext<Colors | null>(null);
@@ -35,6 +35,23 @@ export function Label({
     >
       {children}
     </Text>
+  );
+}
+
+/** 深浅主题都用亮黄底，转动交给系统，避免每帧刷新目录。 */
+export function RunningIndicator({ labeled = false }: { labeled?: boolean }) {
+  return (
+    <View
+      accessibilityLabel="运行中"
+      style={{
+        flexShrink: 0, height: labeled ? 22 : 18, width: labeled ? undefined : 18,
+        flexDirection: "row", alignItems: "center", justifyContent: "center",
+        backgroundColor: "#fde047", borderRadius: 11, paddingRight: labeled ? 7 : 0, paddingLeft: labeled ? 2 : 0,
+      }}
+    >
+      <ActivityIndicator color="#422b00" size="small" style={{ transform: [{ scale: 0.7 }] }} />
+      {labeled ? <Label size={11} weight="700" style={{ color: "#422b00" }}>运行中</Label> : null}
+    </View>
   );
 }
 

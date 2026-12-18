@@ -2,9 +2,9 @@ import { AgentChat, Icon, ScrollView, useToast } from "@getpaseo/plugin/client/u
 import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { createSibling, discardIfBlank, messageOf } from "./agent-store.ts";
-import { type AgentData, type CardPlace, isWorking, keyOf, titleOf } from "./board-model.ts";
+import { type AgentData, agentIndicator, type CardPlace, keyOf, titleOf } from "./board-model.ts";
 import { useOpenChat } from "./open-chat.ts";
-import { Button, Label, TinyButton, useBusy, useColors } from "./ui-bits.tsx";
+import { Button, Label, RunningIndicator, TinyButton, useBusy, useColors } from "./ui-bits.tsx";
 
 /**
  * 右侧浮层。聊天用 Paseo 自己的 AgentChat，跟会话标签页里是同一个组件，
@@ -58,6 +58,7 @@ export function ChatDrawer({
     <View style={{ flex: 1, minWidth: 0, backgroundColor: colors.surface0 }} testID="board-chat">
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 14, paddingRight: 6, paddingTop: 2 }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {agentIndicator(agent) === "running" ? <RunningIndicator labeled /> : null}
           <Label size={14} weight="600" lines={1} style={{ flexShrink: 1 }}>
             {titleOf(agent)}
           </Label>
@@ -92,14 +93,7 @@ export function ChatDrawer({
 
 function Tab({ agent, selected, onPress, onArchive }: { agent: AgentData; selected: boolean; onPress(): void; onArchive(): void }) {
   const colors = useColors();
-  const [icon, tint] =
-    agent.pendingPermissions.length > 0
-      ? ["BellRing", colors.statusWarning]
-      : isWorking(agent)
-        ? ["LoaderCircle", colors.accent]
-        : agent.status === "error"
-          ? ["CircleAlert", colors.statusDanger]
-          : ["Bot", colors.foregroundMuted];
+  const state = agentIndicator(agent);
   return (
     <Pressable
       accessibilityRole="tab"
@@ -117,7 +111,15 @@ function Tab({ agent, selected, onPress, onArchive }: { agent: AgentData; select
         backgroundColor: selected ? colors.surface2 : "transparent",
       }}
     >
-      <Icon name={icon} size={13} color={tint} />
+      {state === "running" ? (
+        <RunningIndicator />
+      ) : state === "needs_input" ? (
+        <Icon name="BellRing" size={13} color={colors.statusWarning} />
+      ) : state === "failed" ? (
+        <Icon name="CircleAlert" size={13} color={colors.statusDanger} />
+      ) : (
+        <Icon name="Bot" size={13} color={colors.foregroundMuted} />
+      )}
       <Label lines={1} color={selected ? "foreground" : "foregroundMuted"} style={{ flexShrink: 1 }}>
         {titleOf(agent)}
       </Label>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type AgentData, agentKey, agoText, type CardPlace } from "../client/board-model.ts";
-import { buildTree, moveInOrder, type WorkspaceInfo } from "../client/tree-model.ts";
+import { buildTree, moveInOrder, type WorkspaceInfo, workspaceIndicator } from "../client/tree-model.ts";
 
 const T0 = "2026-12-10T08:00:00.000Z";
 const NO_FILTER = { text: "", hostId: null, project: null };
@@ -19,6 +19,18 @@ function ws(id: string, patch: Partial<WorkspaceInfo> = {}): WorkspaceInfo {
 function placesOf(...items: WorkspaceInfo[]): Map<string, CardPlace> {
   return new Map(items.map((item) => [agentKey(item.hostId, item.id), { project: item.project, workspace: item.name, host: item.hostId === "h1" ? "dev1" : "mac2" }]));
 }
+
+test("工作区优先显示报错和运行状态，无会话时用 Paseo 的状态", () => {
+  const info = ws("w1", { indicator: "running" });
+  const state = (...agents: AgentData[]) => workspaceIndicator(buildTree([info], agents, placesOf(info), NO_FILTER)[0]!.workspaces[0]!);
+  const running = agent("r", { status: "running" });
+  const review = agent("v", { requiresAttention: true, attentionReason: "finished" });
+  assert.equal(state(), "running");
+  assert.equal(state(review, running), "running");
+  assert.equal(state(running, agent("e", { status: "error" })), "failed");
+  assert.equal(state(review), "attention");
+  assert.equal(state(agent("d")), "done");
+});
 
 test("buildTree 按项目分组，工作区按最近动过排，置顶的在最前，子会话不单列", () => {
   const items = [
