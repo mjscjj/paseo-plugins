@@ -3,7 +3,9 @@ import { useWorkspaces } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, Text, View, type ViewStyle } from "react-native";
-import { type AgentData, type AgentIndicator, agentIndicator, agentKey, agoText, type CardPlace, type Filter, keyOf, modelText, titleOf } from "./board-model.ts";
+import { type AgentData, type AgentIndicator, agentIndicator, agentKey, agoText, type Card, type CardPlace, type Filter, keyOf, modelText, titleOf } from "./board-model.ts";
+import { CountIcons } from "./count-icons.tsx";
+import { type Counts, sumCounts, workspaceCounts } from "./session-counts.ts";
 import { buildTree, moveInOrder, type TreeOrder, type TreeProject, type TreeWorkspace, type WorkspaceInfo, workspaceIndicator } from "./tree-model.ts";
 import { Button, Label, RunningIndicator, TinyButton, useColors } from "./ui-bits.tsx";
 
@@ -53,6 +55,7 @@ function isUnseen(agent: AgentData): boolean {
 }
 
 interface Props {
+  cards: readonly Card[];
   agents: readonly AgentData[];
   places: ReadonlyMap<string, CardPlace>;
   filter: Filter;
@@ -71,10 +74,15 @@ interface Props {
  * 点会话在右边浮层里聊；工作区右边的小箭头去 Paseo 完整窗口打开那个工作区（在那儿新开会话、看文件）。
  * 跑完了还没看的会话，项目、工作区、会话三层都标出来。电脑上按住项目名、工作区上下拖能调顺序，记在这台设备上。
  */
-export function TreeView({ agents, places, filter, now, selectedKey, bare, onCollapse, onOpen, onOpenWorkspace, order, onOrder }: Props) {
+export function TreeView({ cards, agents, places, filter, now, selectedKey, bare, onCollapse, onOpen, onOpenWorkspace, order, onOrder }: Props) {
   const colors = useColors();
   const infos = useWorkspaceInfos();
   const tree = useMemo(() => buildTree(infos, agents, places, filter, order), [infos, agents, places, filter, order]);
+  const searching = filter.text.trim() !== "";
+  const counts = useMemo(() => {
+    const visible = searching ? new Set(tree.flatMap((project) => project.workspaces.flatMap((item) => item.agents.map(keyOf)))) : undefined;
+    return workspaceCounts(cards, visible);
+  }, [cards, searching, tree]);
   const names = tree.map((project) => project.name);
   const sort = useDragSort(names, (name, to) => onOrder({ projects: moveInOrder(names, order.projects, name, to) }));
   const [open, setOpen] = useState(savedOpen);
@@ -83,7 +91,7 @@ export function TreeView({ agents, places, filter, now, selectedKey, bare, onCol
     setOpen(savedOpen);
   };
   const count = tree.reduce((sum, project) => sum + project.workspaces.length, 0);
-  const shared = { open, toggle, now, selectedKey, searching: filter.text.trim() !== "", draggable: !bare, onOpen, onOpenWorkspace };
+  const shared = { open, toggle, now, selectedKey, searching, counts, draggable: !bare, onOpen, onOpenWorkspace };
   return (
     <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} testID="board-column-tree">
       {bare ? null : (
@@ -123,6 +131,7 @@ export function TreeView({ agents, places, filter, now, selectedKey, bare, onCol
 }
 
 interface Shared {
+  counts: ReadonlyMap<string, Counts>;
   open: Readonly<Record<string, boolean>>;
   toggle(key: string, current: boolean): void;
   now: number;
@@ -173,6 +182,7 @@ function ProjectBlock({
             <Label size={12} color="foregroundMuted">
               {project.workspaces.length}
             </Label>
+            <CountIcons counts={sumCounts(keys.map((key) => shared.counts.get(key)))} />
             {project.unseen > 0 ? <UnseenBadge count={project.unseen} /> : null}
           </Row>
         )}
@@ -192,6 +202,7 @@ function ProjectBlock({
 
 function WorkspaceRows({
   item,
+  counts,
   sort,
   collapsed,
   open,
@@ -210,6 +221,8 @@ function WorkspaceRows({
 }) {
   const colors = useColors();
   const { info, agents } = item;
+  const count = counts.get(item.key);
+  const state = workspaceIndicator(item);
   const shown = (open[item.key] ?? item.busy) || searching;
   const list = open[`all:${item.key}`] || searching ? agents : agents.slice(0, FIRST);
   return (
@@ -225,10 +238,11 @@ function WorkspaceRows({
             right={onOpenWorkspace ? <TinyButton icon="SquareArrowOutUpRight" hint={`在 Paseo 里打开${info.name}`} onPress={() => onOpenWorkspace(info)} /> : null}
           >
             <Icon name={agents.length === 0 ? "Dot" : shown && !collapsed ? "ChevronDown" : "ChevronRight"} size={12} color={colors.foregroundMuted} />
-            <StatusDot state={workspaceIndicator(item)} size={8} />
+            {count?.running && state === "running" ? null : <StatusDot state={state} size={8} />}
             <Label size={13} weight={item.unseen > 0 ? "600" : "400"} lines={1} style={{ flexShrink: 1 }}>
               {info.name}
             </Label>
+            <CountIcons counts={count} />
             <View style={{ flex: 1 }} />
             {item.unseen > 0 ? <UnseenBadge count={item.unseen} /> : null}
             <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>

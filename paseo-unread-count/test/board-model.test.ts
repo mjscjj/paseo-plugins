@@ -21,6 +21,7 @@ import {
   toBoard,
 } from "../client/board-model.ts";
 import type { TimelineItem } from "../client/paseo-types.ts";
+import { projectRows, sumCounts, workspaceCounts } from "../client/session-counts.ts";
 import { islandReport, unavailableHosts } from "../client/island-model.ts";
 import { CONTEXT_KEY, REVIEW_KEY } from "../shared/marks.ts";
 
@@ -52,6 +53,35 @@ test("目录和聊天只在执行时转动，审批和报错优先，跑完区�
   assert.equal(state(unseen), "attention");
   assert.equal(state({ metadata: { [REVIEW_KEY]: { turn: T0 } } }), "attention");
   assert.equal(state({}), "done");
+});
+
+test("目录和侧栏的统计按主机会话分开，搜索、折叠和子会话显示方式不重复计数", () => {
+  const agents = [
+    agent("a"), agent("b", { status: "initializing" }), agent("c", { status: "closed" }),
+    agent("d", { subagents: ["还在工作"] }),
+    agent("parent"), agent("child", { parentKey: "h1/parent", status: "running" }),
+    agent("other", { hostId: "h2" }),
+    agent("empty", { title: null, lastUserMessageAt: null }),
+    agent("unseen", unseen), agent("manual", { metadata: { [REVIEW_KEY]: { turn: T0 } } }),
+    agent("archived", { archivedAt: T1 }), agent("error", { status: "error" }),
+    agent("ask", { status: "running", pendingPermissions: [shell] }),
+  ];
+  for (const showChildren of [true, false]) {
+    const cards = buildCards(agents, NOW, showChildren);
+    const totals = workspaceCounts(cards);
+    assert.deepEqual(totals.get("h1/w"), { running: 3, done: 2 });
+    assert.deepEqual(totals.get("h2/w"), { running: 0, done: 1 });
+    assert.deepEqual(sumCounts(totals.values()), { running: 3, done: 3 });
+    assert.deepEqual(sumCounts(workspaceCounts(cards, new Set(["h1/a", "h1/b"])).values()), { running: 1, done: 1 });
+  }
+});
+
+test("原侧栏跨主机的同一项目合计，同一机器重复的项目键各自展示", () => {
+  const project = { projectId: "p", projectKey: "repo" };
+  assert.deepEqual(projectRows("h1", [project]), [['["h1","p"]', "repo"]]);
+  assert.deepEqual(projectRows("h2", [project]), [['["h2","p"]', "repo"]]);
+  const duplicates = projectRows("h1", [project, { ...project, projectId: "other" }, { projectId: "local" }]);
+  for (const [id, row] of duplicates) assert.equal(row, id);
 });
 
 test("单个会话进哪一列", () => {

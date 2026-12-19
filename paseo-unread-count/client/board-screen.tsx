@@ -177,6 +177,7 @@ export function BoardScreen({ theme, layout, navigation }: PluginScreenProps) {
   const treeOrder = useMemo(() => ({ projects: view.projectOrder, workspaces: view.workspaceOrder }), [view.projectOrder, view.workspaceOrder]);
   const tree = (bare: boolean, onCollapse?: () => void) => (
     <TreeView
+      cards={cards}
       agents={agents}
       places={places}
       filter={filter}
