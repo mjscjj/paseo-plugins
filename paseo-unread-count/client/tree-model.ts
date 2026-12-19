@@ -20,8 +20,6 @@ export interface TreeWorkspace {
   agents: readonly AgentData[];
   /** 有在跑、等批准或出错的会话：默认展开。 */
   busy: boolean;
-  /** 跑完了还没看的会话有几个。 */
-  unseen: number;
   lastMs: number;
 }
 
@@ -36,8 +34,6 @@ export function workspaceIndicator(item: TreeWorkspace): AgentIndicator {
 export interface TreeProject {
   name: string;
   workspaces: readonly TreeWorkspace[];
-  /** 名下跑完了还没看的会话一共几个。 */
-  unseen: number;
   lastMs: number;
 }
 
@@ -84,8 +80,7 @@ export function buildTree(
     }
     const lastMs = Math.max(millis(info.lastAt), ...list.map((agent) => millis(agent.updatedAt)));
     const busy = list.some((agent) => isWorking(agent) || agent.pendingPermissions.length > 0 || agent.attentionReason === "error");
-    const unseen = list.filter((agent) => agent.requiresAttention && agent.attentionReason === "finished").length;
-    projects.set(info.project, [...(projects.get(info.project) ?? []), { key, info, host: place.host, agents: list, busy, unseen, lastMs }]);
+    projects.set(info.project, [...(projects.get(info.project) ?? []), { key, info, host: place.host, agents: list, busy, lastMs }]);
   }
   return [...projects]
     .map(([name, list]) => ({
@@ -93,7 +88,6 @@ export function buildTree(
       workspaces: list.sort(
         (a, b) => rank(order.workspaces, a.key) - rank(order.workspaces, b.key) || Number(b.info.pinned) - Number(a.info.pinned) || b.lastMs - a.lastMs,
       ),
-      unseen: list.reduce((sum, item) => sum + item.unseen, 0),
       lastMs: Math.max(...list.map((item) => item.lastMs)),
     }))
     .sort((a, b) => rank(order.projects, a.name) - rank(order.projects, b.name) || b.lastMs - a.lastMs);

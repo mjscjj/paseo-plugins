@@ -1,31 +1,35 @@
-import { agentIndicator, agentKey, type Card } from "./board-model.ts";
+import { agentIndicator, agentKey, type AgentData, type Card } from "./board-model.ts";
 
 export interface Counts {
   running: number;
-  done: number;
+  unseen: number;
 }
 
 export function sumCounts(items: Iterable<Counts | undefined>): Counts {
-  const total = { running: 0, done: 0 };
+  const total = { running: 0, unseen: 0 };
   for (const item of items) {
     if (!item) continue;
     total.running += item.running;
-    total.done += item.done;
+    total.unseen += item.unseen;
   }
   return total;
 }
 
-/** 两边都数主会话，子会话还在干时归主会话一次。审批、重试、出错、待验收不算完成。 */
+export function isUnseen(agent: AgentData): boolean {
+  return agentIndicator(agent) === "attention" && agent.requiresAttention && agent.attentionReason === "finished";
+}
+
+/** 两边都数主会话，子会话还在干时归主会话一次。待看只数本轮跑完还没打开的会话。 */
 export function workspaceCounts(cards: readonly Card[], visible?: ReadonlySet<string>): Map<string, Counts> {
   const counts = new Map<string, Counts>();
   for (const { key, agent, column, working, alert } of cards) {
     if (agent.parentKey || !agent.workspaceId || (visible && !visible.has(key))) continue;
-    const state = agentIndicator(agent);
-    const running = column === "running" && working.length > 0 && !alert && state !== "failed";
-    if (!running && !(column === "done" && state === "done")) continue;
+    const running = column === "running" && working.length > 0 && !alert && agentIndicator(agent) !== "failed";
+    const unseen = column === "review" && isUnseen(agent);
+    if (!running && !unseen) continue;
     const id = agentKey(agent.hostId, agent.workspaceId);
-    const item = counts.get(id) ?? { running: 0, done: 0 };
-    item[running ? "running" : "done"]++;
+    const item = counts.get(id) ?? { running: 0, unseen: 0 };
+    item[running ? "running" : "unseen"]++;
     counts.set(id, item);
   }
   return counts;

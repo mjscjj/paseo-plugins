@@ -32,7 +32,7 @@ export function BoardSidebarItem({ currentScreen, openScreen, layout, theme }: P
 }
 
 /**
- * 原生移动端的工作区统计和各端的「未看 N」。未看沿用 Paseo 标记，只数完成和出错。
+ * 原生移动端的工作区统计和各端的报错提醒。跑完待看由 CountIcons 统一显示。
  * Paseo 只为插件所在主机渲染这一行徽标。网页和桌面端的统计直接放在名称旁。
  */
 export function UnreadWorkspaceBadge({ workspaceId, host, theme }: PluginWorkspaceRowBadgeItemProps) {
@@ -41,22 +41,12 @@ export function UnreadWorkspaceBadge({ workspaceId, host, theme }: PluginWorkspa
     hosts: [host.id],
     where: (a) => a.workspaceId === workspaceId && agentUnreadKind(a) === "error",
   }).length;
-  const finished = useAgents({
-    hosts: [host.id],
-    where: (a) => a.workspaceId === workspaceId && agentUnreadKind(a) === "finished",
-  }).length;
-  const total = errors + finished;
-  if (!counts && total === 0) return null;
+  if (!counts && errors === 0) return null;
   return (
     <ColorsProvider value={theme.colors}>
       <CountIcons counts={counts} />
-      {total > 0 ? (
-        <WorkspaceRowBadge
-          icon={errors > 0 ? "CircleAlert" : "Bell"}
-          label={`未看 ${total}`}
-          tone={errors > 0 ? "danger" : "info"}
-          accessibilityLabel={`未看 ${total}（出错 ${errors}，完成 ${finished}）`}
-        />
+      {errors > 0 ? (
+        <WorkspaceRowBadge icon="CircleAlert" label={`出错 ${errors}`} tone="danger" />
       ) : null}
     </ColorsProvider>
   );

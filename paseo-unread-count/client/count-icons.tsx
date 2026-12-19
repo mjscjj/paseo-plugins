@@ -5,8 +5,8 @@ import { Label, RunningIndicator, useColors } from "./ui-bits.tsx";
 
 export function CountIcons({ counts }: { counts?: Counts }) {
   const colors = useColors();
-  if (!counts || !(counts.running || counts.done)) return null;
-  const label = `运行中 ${counts.running}，已完成 ${counts.done}`;
+  if (!counts || !(counts.running || counts.unseen)) return null;
+  const label = `运行中 ${counts.running}，待看 ${counts.unseen}`;
   return (
     <View
       accessibilityLabel={label}
@@ -19,10 +19,10 @@ export function CountIcons({ counts }: { counts?: Counts }) {
           <Label size={12} weight="600">{counts.running}</Label>
         </View>
       ) : null}
-      {counts.done > 0 ? (
+      {counts.unseen > 0 ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-          <Icon name="CircleCheck" size={13} color={colors.foregroundMuted} />
-          <Label size={12} color="foregroundMuted">{counts.done}</Label>
+          <Icon name="Eye" size={13} color={colors.statusSuccess} />
+          <Label size={12} color="statusSuccess">{counts.unseen}</Label>
         </View>
       ) : null}
     </View>

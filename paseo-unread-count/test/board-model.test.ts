@@ -60,7 +60,7 @@ test("目录和侧栏的统计按主机会话分开，搜索、折叠和子会�
     agent("a"), agent("b", { status: "initializing" }), agent("c", { status: "closed" }),
     agent("d", { subagents: ["还在工作"] }),
     agent("parent"), agent("child", { parentKey: "h1/parent", status: "running" }),
-    agent("other", { hostId: "h2" }),
+    agent("other", { hostId: "h2", ...unseen }),
     agent("empty", { title: null, lastUserMessageAt: null }),
     agent("unseen", unseen), agent("manual", { metadata: { [REVIEW_KEY]: { turn: T0 } } }),
     agent("archived", { archivedAt: T1 }), agent("error", { status: "error" }),
@@ -69,11 +69,21 @@ test("目录和侧栏的统计按主机会话分开，搜索、折叠和子会�
   for (const showChildren of [true, false]) {
     const cards = buildCards(agents, NOW, showChildren);
     const totals = workspaceCounts(cards);
-    assert.deepEqual(totals.get("h1/w"), { running: 3, done: 2 });
-    assert.deepEqual(totals.get("h2/w"), { running: 0, done: 1 });
-    assert.deepEqual(sumCounts(totals.values()), { running: 3, done: 3 });
-    assert.deepEqual(sumCounts(workspaceCounts(cards, new Set(["h1/a", "h1/b"])).values()), { running: 1, done: 1 });
+    assert.deepEqual(totals.get("h1/w"), { running: 3, unseen: 1 });
+    assert.deepEqual(totals.get("h2/w"), { running: 0, unseen: 1 });
+    assert.deepEqual(sumCounts(totals.values()), { running: 3, unseen: 2 });
+    assert.deepEqual(sumCounts(workspaceCounts(cards, new Set(["h1/a", "h1/b"])).values()), { running: 1, unseen: 0 });
   }
+});
+
+test("会话跑完才进入待看，打开后从统计消失，报错和重跑不重复算", () => {
+  const count = (patch: Partial<AgentData>) => workspaceCounts([cardOf(agent("a", patch))]).get("h1/w");
+  assert.deepEqual(count({ ...unseen, status: "running" }), { running: 1, unseen: 0 });
+  assert.deepEqual(count({ ...unseen, status: "closed" }), { running: 0, unseen: 1 });
+  assert.equal(count({ ...unseen, requiresAttention: false }), undefined);
+  assert.equal(count(failed), undefined);
+  assert.equal(count({ ...unseen, archivedAt: T1 }), undefined);
+  assert.equal(count({ ...unseen, pendingPermissions: [shell] }), undefined);
 });
 
 test("原侧栏跨主机的同一项目合计，同一机器重复的项目键各自展示", () => {

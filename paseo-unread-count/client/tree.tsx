@@ -5,7 +5,7 @@ import { type ReactNode, type RefObject, useMemo, useRef, useState } from "react
 import { PanResponder, Pressable, Text, View, type ViewStyle } from "react-native";
 import { type AgentData, type AgentIndicator, agentIndicator, agentKey, agoText, type Card, type CardPlace, type Filter, keyOf, modelText, titleOf } from "./board-model.ts";
 import { CountIcons } from "./count-icons.tsx";
-import { type Counts, sumCounts, workspaceCounts } from "./session-counts.ts";
+import { type Counts, isUnseen, sumCounts, workspaceCounts } from "./session-counts.ts";
 import { buildTree, moveInOrder, type TreeOrder, type TreeProject, type TreeWorkspace, type WorkspaceInfo, workspaceIndicator } from "./tree-model.ts";
 import { Button, Label, RunningIndicator, TinyButton, useColors } from "./ui-bits.tsx";
 
@@ -48,10 +48,6 @@ function StatusDot({ state, size }: { state: AgentIndicator; size: number }) {
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors[DOT_COLORS[state]] }} />
     </View>
   );
-}
-
-function isUnseen(agent: AgentData): boolean {
-  return agent.requiresAttention && agent.attentionReason === "finished";
 }
 
 interface Props {
@@ -183,7 +179,6 @@ function ProjectBlock({
               {project.workspaces.length}
             </Label>
             <CountIcons counts={sumCounts(keys.map((key) => shared.counts.get(key)))} />
-            {project.unseen > 0 ? <UnseenBadge count={project.unseen} /> : null}
           </Row>
         )}
       </DragHeader>
@@ -239,12 +234,11 @@ function WorkspaceRows({
           >
             <Icon name={agents.length === 0 ? "Dot" : shown && !collapsed ? "ChevronDown" : "ChevronRight"} size={12} color={colors.foregroundMuted} />
             {count?.running && state === "running" ? null : <StatusDot state={state} size={8} />}
-            <Label size={13} weight={item.unseen > 0 ? "600" : "400"} lines={1} style={{ flexShrink: 1 }}>
+            <Label size={13} weight={count?.unseen ? "600" : "400"} lines={1} style={{ flexShrink: 1 }}>
               {info.name}
             </Label>
             <CountIcons counts={count} />
             <View style={{ flex: 1 }} />
-            {item.unseen > 0 ? <UnseenBadge count={item.unseen} /> : null}
             <Label size={11} color="foregroundMuted" lines={1} style={{ flexShrink: 0 }}>
               {shown || agents.length === 0 ? item.host : `${item.host} · ${agents.length}`}
             </Label>
@@ -277,16 +271,6 @@ function WorkspaceRows({
         </Row>
       ) : null}
     </>
-  );
-}
-
-/** 跑完了还没看的有几个：实心小块，比灰字显眼。 */
-function UnseenBadge({ count }: { count: number }) {
-  const colors = useColors();
-  return (
-    <View style={{ flexShrink: 0, paddingHorizontal: 6, borderRadius: 8, backgroundColor: colors.accent }}>
-      <Label size={11} weight="600" style={{ color: colors.accentForeground }}>{`未看 ${count}`}</Label>
-    </View>
   );
 }
 

@@ -51,10 +51,9 @@ test("buildTree 按项目分组，工作区按最近动过排，置顶的在最�
   const w1 = yanling.workspaces[2]!;
   assert.deepEqual(w1.agents.map((item) => item.id), ["b", "a"]);
   assert.equal(w1.busy, true);
-  assert.equal(w1.unseen, 0);
   const done = buildTree(items, [agent("c", { requiresAttention: true, attentionReason: "finished" })], placesOf(...items), NO_FILTER);
   const doneW1 = done[1]!.workspaces.find((item) => item.info.id === "w1")!;
-  assert.deepEqual([doneW1.busy, doneW1.unseen], [false, 1]);
+  assert.equal(doneW1.busy, false);
   assert.equal(tree[0]!.workspaces[0]!.host, "mac2");
 });
 
@@ -79,13 +78,12 @@ test("项目按拖出来的顺序排，没排过的新项目在最上面", () =>
   assert.deepEqual(names(["C", "A", "B"]), ["New", "C", "A", "B"]);
 });
 
-test("工作区按拖出来的顺序排，没排过的在最上面；项目上数出没看的", () => {
+test("工作区按拖出来的顺序排，没排过的在最上面", () => {
   const items = [ws("w1"), ws("w2"), ws("w3"), ws("w4", { lastAt: "2026-12-10T09:00:00Z" })];
   const order = { projects: [], workspaces: [agentKey("h1", "w3"), agentKey("h1", "w1"), agentKey("h1", "w2")] };
   const agents = [agent("x", { workspaceId: "w1", requiresAttention: true, attentionReason: "finished" }), agent("y", { workspaceId: "w2", requiresAttention: true, attentionReason: "finished" })];
   const [project] = buildTree(items, agents, placesOf(...items), NO_FILTER, order);
   assert.deepEqual(project!.workspaces.map((item) => item.info.id), ["w4", "w3", "w1", "w2"]);
-  assert.equal(project!.unseen, 2);
 });
 
 test("moveInOrder 往下、往上拖，没显示的项目留着", () => {
