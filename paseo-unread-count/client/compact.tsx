@@ -7,7 +7,7 @@ import { SELF_KEY } from "../shared/marks.ts";
 import { messageOf } from "./agent-store.ts";
 import { type Colors, useBusy } from "./ui-bits.tsx";
 
-const LABEL = "压缩上下文";
+export const LABEL = "压缩上下文";
 
 /** 输入框里的「压缩上下文」：点一下给这个会话发 /compact。只有 Claude 的会话有，在跑时不能点。 */
 export function CompactButton({ theme, host, layout }: PluginComposerItemProps) {
@@ -42,6 +42,24 @@ export function CompactButton({ theme, host, layout }: PluginComposerItemProps) 
   return layout.compact ? button : <BesideRing>{button}</BesideRing>;
 }
 
+export function useCompact(hostId: string, agentId: string | null, running: boolean) {
+  const toast = useToast();
+  const [busy, run] = useBusy();
+  const disabled = busy || running || agentId === null;
+  const compact = () => {
+    if (disabled || !agentId) return;
+    run(async () => {
+      try {
+        await getPaseoClient(hostId).agents.ref(agentId).send("/compact", { activeTurnBehavior: "queue" });
+        toast.show("已发送压缩请求");
+      } catch (error) {
+        toast.error(`没压缩：${messageOf(error)}`);
+      }
+    });
+  };
+  return { disabled, compact };
+}
+
 /** 给一个会话发 /compact 的图标按钮，在跑时不能点。输入框和看板卡片共用。 */
 export function CompactAgent({ hostId, agentId, running, colors, labeled }: {
   hostId: string;
@@ -50,17 +68,7 @@ export function CompactAgent({ hostId, agentId, running, colors, labeled }: {
   colors: Colors;
   labeled?: boolean;
 }) {
-  const toast = useToast();
-  const [busy, run] = useBusy();
-  const disabled = busy || running || agentId === null;
-  const compact = () =>
-    run(async () => {
-      try {
-        await getPaseoClient(hostId).agents.ref(agentId!).send("/compact");
-      } catch (error) {
-        toast.error(`没压缩：${messageOf(error)}`);
-      }
-    });
+  const { disabled, compact } = useCompact(hostId, agentId, running);
   return (
     <Pressable
       // 网页和桌面端鼠标停上去的提示。
