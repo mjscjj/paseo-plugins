@@ -1,6 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { BB_INGEST_METHOD, BB_PLUGIN_ID, BB_PREFIX_REGEX } from "../shared/contracts.ts";
+import { BB_INGEST_METHOD, BB_PLUGIN_ID } from "../shared/contracts.ts";
 import { CC_INGEST_METHOD, CC_PREFIX_REGEX } from "../shared/cc-contracts.ts";
+import { type Phrase, resolveBbText } from "../shared/phrases.ts";
 
 interface SendOptions {
   messageId?: string;
@@ -48,13 +49,21 @@ function resolveClient(paseo: PluginClientContext["paseo"]): NativeClient {
 
 // One renderer may load this plugin from several hosts. Only route for hosts with a
 // registered owner, including after reconnects that replace the connection object.
-const KEY = Symbol.for("bb-queue.native-send");
+// v2 routes phrases too. It wraps the v1 bridge another host's older plugin may have installed.
+const KEY = Symbol.for("bb-queue.native-send.v2");
+interface Owner {
+  serverId: string;
+  phrases(): readonly Phrase[];
+}
 interface Bridge {
-  hosts: Map<symbol, string>;
+  hosts: Map<symbol, Owner>;
   uninstall(): void;
 }
 
-export function registerNativeQueue(paseo: PluginClientContext["paseo"]): () => void {
+export function registerNativeQueue(
+  paseo: PluginClientContext["paseo"],
+  phrases: () => readonly Phrase[],
+): () => void {
   if (!("queue" in paseo.agents.ref("bb-queue"))) return () => {};
   const client = resolveClient(paseo);
   const host = client.getLastServerInfoMessage()?.serverId;
@@ -65,17 +74,19 @@ export function registerNativeQueue(paseo: PluginClientContext["paseo"]): () => 
   }
   if (!proto[KEY]) {
     const original = proto.sendAgentMessage;
-    const hosts = new Map<symbol, string>();
+    const hosts = new Map<symbol, Owner>();
     const send: NativeClient["sendAgentMessage"] = async function (this: NativeClient, ...args) {
       const [agentId, text, options] = args;
-      const method = BB_PREFIX_REGEX.test(text)
+      const serverId = this.getLastServerInfoMessage()?.serverId;
+      const owners = Array.from(hosts.values()).filter((owner) => owner.serverId === serverId);
+      const method = owners.some((owner) => resolveBbText(text, owner.phrases()) !== null)
         ? BB_INGEST_METHOD
         : CC_PREFIX_REGEX.test(text) ? CC_INGEST_METHOD : null;
       if (
         !method ||
         options?.sourceAgentId ||
         options?.sourceAgentServerId ||
-        !Array.from(hosts.values()).includes(this.getLastServerInfoMessage()?.serverId ?? "")
+        owners.length === 0
       ) {
         return original.apply(this, args);
       }
@@ -101,7 +112,7 @@ export function registerNativeQueue(paseo: PluginClientContext["paseo"]): () => 
   }
   const bridge = proto[KEY];
   const owner = Symbol();
-  bridge.hosts.set(owner, host);
+  bridge.hosts.set(owner, { serverId: host, phrases });
   return () => {
     if (bridge.hosts.delete(owner) && bridge.hosts.size === 0) bridge.uninstall();
   };

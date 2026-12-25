@@ -170,7 +170,15 @@ test("real Paseo daemon E2E: supervisor -> worker -> register.mjs -> bb-queue pl
       });
       // 4. Frontend plugin RPCs (summaries & detail) work end-to-end
       const summaries = await client.invokePluginRpc("bb-queue", "queue.summaries", {});
-      assert.deepEqual(summaries, { summaries: [] });
+      assert.deepEqual(summaries, {
+        summaries: [],
+        phrases: [{ key: "bq", text: "仔细 review 代码，没问题提交 push 代码" }],
+      });
+      // 4b. A phrase is accepted by the ingest; other unprefixed text is not
+      const ingest = (text) =>
+        client.invokePluginRpc("bb-queue", "bb.ingest", { agentId: "nonexistent-agent", text });
+      assert.match((await ingest("bq")).error, /Agent 不存在/);
+      assert.match((await ingest("bw")).error, /短语/);
       const detail = await client.invokePluginRpc("bb-queue", "queue.get", {
         agentId: "agent_check",
       });

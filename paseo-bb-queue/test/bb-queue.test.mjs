@@ -14,7 +14,7 @@ import {
   createScopedQueueMapInterceptor,
 } from "../plugin/client/frontend-queue-bridge.ts";
 import { QueueScheduler } from "../plugin/server/scheduler.ts";
-import { QueueStore, stripBbPrefix, stripOptionalBbPrefix } from "../plugin/server/store.ts";
+import { QueueStore, stripOptionalBbPrefix } from "../plugin/server/store.ts";
 
 test("protocol-bridge: passes through non-bb and agent-originated messages untouched", () => {
   const bridge = createConnectionBridge({ isPluginAvailable: () => true });
@@ -79,7 +79,7 @@ test("protocol-bridge: passes through non-bb and agent-originated messages untou
       ),
       `Expected variant ${JSON.stringify(variant)} to be intercepted`,
     );
-    assert.equal(stripBbPrefix(variant), "开始改吧");
+    assert.equal(stripOptionalBbPrefix(variant), "开始改吧");
   }
   assert.equal(stripOptionalBbPrefix("bb 顺手带前缀"), "顺手带前缀");
   assert.equal(stripOptionalBbPrefix("不带前缀"), "不带前缀");
@@ -220,7 +220,7 @@ test("QueueStore & QueueScheduler: FIFO persistence, idle immediate send, permis
     const scheduler = new QueueScheduler(store, { turnEndGraceMs: 0 });
 
     // Fail-fast on empty bb message
-    assert.throws(() => store.enqueue("a1", { text: stripBbPrefix("bb    ") }), /不能为空/);
+    assert.throws(() => store.enqueue("a1", { text: stripOptionalBbPrefix("bb    ") }), /不能为空/);
 
     let currentStatus = "idle";
     let pendingPermissions = [];
@@ -253,7 +253,7 @@ test("QueueStore & QueueScheduler: FIFO persistence, idle immediate send, permis
 
     // 1. Idle agent -> sends immediately without queuing (testing iOS "Bb " capitalization too)
     const r1 = await scheduler.submit(fakePort, "agent-1", {
-      text: stripBbPrefix("Bb first immediate"),
+      text: stripOptionalBbPrefix("Bb first immediate"),
       messageId: "m1",
     });
     assert.equal(r1.disposition, "sent_immediately");
@@ -264,11 +264,11 @@ test("QueueStore & QueueScheduler: FIFO persistence, idle immediate send, permis
 
     // 2. Agent is now running -> subsequent messages queue on disk in FIFO order
     const r2 = await scheduler.submit(fakePort, "agent-1", {
-      text: stripBbPrefix("bb task two"),
+      text: stripOptionalBbPrefix("bb task two"),
       messageId: "m2",
     });
     const r3 = await scheduler.submit(fakePort, "agent-1", {
-      text: stripBbPrefix("bb task three"),
+      text: stripOptionalBbPrefix("bb task three"),
       messageId: "m3",
     });
     assert.equal(r2.disposition, "queued");

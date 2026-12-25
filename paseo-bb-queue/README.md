@@ -39,11 +39,14 @@ Paseo 里连了几台机器，就在每台上各做一次。
 |---|---|
 | `bb 帮我跑一下测试` | 进服务端队列。Agent 空闲就马上发，忙就排队（大小写不限，手机输入法的空格也认） |
 | `/bb 帮我跑一下测试` | 同上，用斜杠命令 |
+| `bq` | 快捷短语：把设好的内容（默认「仔细 review 代码，没问题提交 push 代码」）放进服务端队列。`bq 重点看登录` 会把后面的话接在内容后面 |
 | 输入框上的「BB 排队」按钮 | 查看、编辑、上下移动、立即发送、撤回、暂停/恢复、清空当前 Agent 的队列 |
 | 侧边栏「BB 服务端队列总览」 | 看所有 Agent 的队列 |
 | 不带 `bb ` 的普通消息 | 走 Paseo 自带的前端队列，不受影响 |
 
 建议把 `设置 → 通用 → 发送 → 默认发送` 设成「排队」。两个队列同时有消息时，先发完前端队列，再接着发服务端队列。
+
+快捷短语在 `设置 → 主机 → 插件 → BB/CC Queue → BB 快捷短语` 里增删改，保存后马上生效。每台机器各存一份，只对那台机器上的会话生效。短语要在消息开头、后面是空格或结尾才算（`bqueue` 不算），大小写不限。短语由客户端插件识别（Paseo 0.21 起），垫片不认：用 CLI 发 `bq` 就是普通消息。
 
 ### 验证
 
@@ -115,6 +118,7 @@ To install on several machines, open an agent on each host in the Paseo app and 
 ### Use
 
 - `bb <message>` or `/bb <message>`: queue on the daemon; sent immediately when the agent is idle, otherwise after the current turn.
+- `bq`: a shortcut phrase, queued as its configured text; words after it are appended. Edit phrases per host in *Settings → Host → Plugins → BB/CC Queue → BB 快捷短语*. Recognised by the client plugin (Paseo ≥ 0.21), not by the shim.
 - The **BB 排队** composer button: view, edit, reorder, send now, remove, pause or clear the agent's queue. The sidebar view shows all queues.
 - Messages without `bb ` use Paseo's own client queue as before. Set *Settings → General → Sending → Default send* to *Queue*; when both queues have items, the client queue drains first.
 

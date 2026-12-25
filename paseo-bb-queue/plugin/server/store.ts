@@ -5,7 +5,6 @@ import { z } from "zod";
 import {
   type AgentQueueDetail,
   type AgentQueueSummary,
-  BB_PREFIX,
   BB_PREFIX_REGEX,
   ImagePayloadSchema,
   type QueuedItemView,
@@ -63,13 +62,6 @@ function withFreshMessageId(item: StoredQueuedItem): StoredQueuedItem {
   if (!item.messageId) return item;
   const base = item.messageId.replace(/~r[0-9a-z]+$/, "");
   return { ...item, messageId: `${base}~r${Date.now().toString(36)}` };
-}
-
-export function stripBbPrefix(rawText: string): string {
-  if (!BB_PREFIX_REGEX.test(rawText)) {
-    throw new Error(`Expected message starting with "${BB_PREFIX}"`);
-  }
-  return rawText.replace(BB_PREFIX_REGEX, "");
 }
 
 export function stripOptionalBbPrefix(rawText: string): string {

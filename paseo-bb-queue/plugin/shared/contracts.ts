@@ -94,6 +94,8 @@ export const listQueueSummariesRpc = defineRpc({
   input: z.object({}),
   output: z.object({
     summaries: z.array(AgentQueueSummarySchema),
+    /** Shortcut phrases of this host, so clients know which messages to route here. */
+    phrases: z.array(z.object({ key: z.string(), text: z.string() })),
   }),
 });
 

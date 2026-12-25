@@ -17,10 +17,11 @@ import {
   updateQueueItemRpc,
   waitSettings,
 } from "./shared/contracts.ts";
+import { type Phrase, phraseSettings, resolveBbText } from "./shared/phrases.ts";
 import { ProviderSubagentTracker } from "./server/agent-tree.ts";
 import { contributeTimedQueue } from "./server/cc-contribute.ts";
 import { createPaseoAgentPort, QueueScheduler } from "./server/scheduler.ts";
-import { QueueStore, stripBbPrefix, stripOptionalBbPrefix } from "./server/store.ts";
+import { QueueStore, stripOptionalBbPrefix } from "./server/store.ts";
 
 const RECONCILE_INTERVAL_MS = 5_000;
 /** How often queues waiting on subagents are re-checked. */
@@ -42,6 +43,16 @@ export default function contribute(server: PluginServerContext) {
     console.error("[bb-queue] failed to read settings:", error);
   });
   const removeSettingsListener = settings.subscribe(applySettings);
+
+  const phraseStore = server.registerSettings(phraseSettings);
+  let phrases: Phrase[] = [];
+  const applyPhrases = (state: Awaited<ReturnType<typeof phraseStore.read>>) => {
+    if (state.status === "ready") phrases = state.values.phrases;
+  };
+  void phraseStore.read().then(applyPhrases, (error) => {
+    console.error("[bb-queue] failed to read phrases:", error);
+  });
+  const removePhrasesListener = phraseStore.subscribe(applyPhrases);
 
   // One per-agent send lock for both queues, so a cc message never cuts into a bb send.
   const inFlight = new Set<string>();
@@ -96,7 +107,8 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(ingestRpc, async (input, { paseo }) => {
     try {
-      const cleanText = stripBbPrefix(input.text);
+      const cleanText = resolveBbText(input.text, phrases);
+      if (cleanText === null) throw new Error("这个短语刚被改过或删掉了，消息没有入队");
       const port = portFor(paseo);
       const result = await scheduler.submit(port, input.agentId, {
         text: cleanText,
@@ -130,6 +142,7 @@ export default function contribute(server: PluginServerContext) {
     maybeReconcileReady(paseo);
     return {
       summaries: store.getSummaries().map(withWaiting),
+      phrases,
     };
   });
 
@@ -140,7 +153,7 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(enqueueManualRpc, async ({ agentId, text }, { paseo }) => {
     const port = portFor(paseo);
-    const cleanText = stripOptionalBbPrefix(text);
+    const cleanText = resolveBbText(text, phrases) ?? stripOptionalBbPrefix(text);
     const resolved = await scheduler.submit(port, agentId, { text: cleanText });
     return withWaiting(store.getDetail(resolved.agentId));
   });
@@ -206,6 +219,7 @@ export default function contribute(server: PluginServerContext) {
     removeTimedQueue();
     clearInterval(sweepTimer);
     removeSettingsListener();
+    removePhrasesListener();
     scheduler.dispose();
     tracker.dispose();
   };

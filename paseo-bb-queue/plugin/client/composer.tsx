@@ -13,6 +13,7 @@ import {
   listQueueSummariesRpc,
   setFrontendQueueHoldRpc,
 } from "../shared/contracts.ts";
+import { type Phrase, resolveBbText } from "../shared/phrases.ts";
 import { registerFrontendQueueBridgeOwner } from "./frontend-queue-bridge.ts";
 import { QueueManagerView } from "./queue-manager.tsx";
 
@@ -107,6 +108,7 @@ interface ComposerLike {
 export function contributeQueueComposer(
   client: PluginClientContext,
   errorReporter: ClientErrorReporter,
+  phraseBook: { list: readonly Phrase[] },
 ): () => void {
   const instanceId = `bbq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -237,6 +239,7 @@ export function contributeQueueComposer(
     try {
       const res = await client.rpc(listQueueSummariesRpc, {});
       if (stopped) return;
+      phraseBook.list = res.phrases;
       const next = new Map<string, AgentQueueSummary>();
       for (const item of res.summaries) {
         next.set(item.agentId, item);
@@ -252,6 +255,7 @@ export function contributeQueueComposer(
 
   const removeFrontendBridge = registerFrontendQueueBridgeOwner({
     id: instanceId,
+    matches: (text) => resolveBbText(text, phraseBook.list) !== null,
     hasAgent(agentId) {
       return knownAgentIds.has(agentId);
     },

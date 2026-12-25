@@ -3,6 +3,7 @@ import { copyText, Icon, useToast } from "@getpaseo/plugin/client/react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { z } from "zod";
 import { BB_PREFIX_REGEX } from "../shared/contracts.ts";
+import { type Phrase, resolveBbText } from "../shared/phrases.ts";
 import { useAgentQueue } from "./hooks.ts";
 
 const TIMELINE_DISPATCHED_KIND = "bb-dispatched-message";
@@ -82,7 +83,10 @@ function BbDispatchedMessageBubble({
   );
 }
 
-export function contributeQueueTimeline(client: PluginClientContext): () => void {
+export function contributeQueueTimeline(
+  client: PluginClientContext,
+  phrases: () => readonly Phrase[],
+): () => void {
   const removeRenderer = client.addTimelineRenderer({
     kind: TIMELINE_DISPATCHED_KIND,
     version: TIMELINE_DISPATCHED_VERSION,
@@ -94,7 +98,7 @@ export function contributeQueueTimeline(client: PluginClientContext): () => void
     id: "bb-queue-timeline-projection",
     query: { itemType: "user_message" },
     transform({ item }) {
-      if (!BB_PREFIX_REGEX.test(item.text)) {
+      if (resolveBbText(item.text, phrases()) === null) {
         return undefined;
       }
       // 1. Still waiting in server queue (unacknowledged optimistic submission):

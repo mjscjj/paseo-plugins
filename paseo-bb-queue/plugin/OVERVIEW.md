@@ -6,6 +6,10 @@ BB/CC Queue enables simultaneous frontend queueing and persistent backend queuei
 - **Backend Queue (`bb ` or `/bb`)**: Messages starting with `bb ` (case-insensitive, including mobile IME spaces) or sent via `/bb <task>` are automatically routed to the daemon's persistent FIFO queue (`~/.paseo/plugin-data/bb-queue/queues.json`) regardless of your `Default send` setting, surviving client disconnects and device switches.
 - **Coordinated Drain**: When both queues have pending items, any active client's frontend queue drains first, and the backend queue automatically continues once the frontend queue finishes (or after a short timeout if the client disconnects).
 
+## Shortcut phrases
+
+Send just `bq` to queue a longer message you saved under it; `bq <more>` appends your words. Edit the phrases in **Settings → Plugins → BB/CC Queue → BB 快捷短语** (stored per host).
+
 ## Timed Queue (`cc ` or `/cc`)
 
 - Start a message with `cc ` (or use `/cc <task>`). It is sent **N minutes later**; each further `cc` message is due N minutes after the previous pending one (14:00 → 14:30, 15:00, 15:30 …). If one goes out late because the agent was busy, the rest move back by the same delay, so messages stay N minutes apart.

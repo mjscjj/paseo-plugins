@@ -24,7 +24,7 @@ class Connection {
 }
 
 // Model the SDK's server channel, including its synchronous proxy lookup.
-function attach(connection) {
+function attach(connection, phrases = []) {
   const channel = new Proxy({}, {
     get(_, key) {
       return (...args) => Reflect.apply(Reflect.get(connection, key, connection), connection, args);
@@ -32,7 +32,7 @@ function attach(connection) {
   });
   return registerNativeQueue({
     agents: { ref: () => ({ queue: {} }), list: (options) => channel.fetchAgents(options) },
-  });
+  }, () => phrases);
 }
 
 test("native queue: busy BB and timed CC bypass native send and keep wire attachments", async (t) => {
@@ -64,6 +64,21 @@ test("native queue: leave ordinary messages, agent sends and other hosts alone",
   assert.deepEqual(client.calls, messages.map(([text, options]) => ["native", "a", text, options]));
   await remote.sendAgentMessage("a", "bb remote");
   assert.equal(remote.calls[0][0], "native");
+});
+
+test("native queue: a phrase routes only on the host that defines it", async (t) => {
+  const mac = new Connection("mac");
+  const dev = new Connection("dev");
+  t.after(attach(mac, [{ key: "bq", text: "review" }]));
+  t.after(attach(dev));
+  await mac.sendAgentMessage("a", "BQ");
+  await mac.sendAgentMessage("a", "bqueue 清一下");
+  await dev.sendAgentMessage("a", "bq");
+  assert.deepEqual(mac.calls, [
+    ["bb-queue", "bb.ingest", { agentId: "a", text: "BQ" }],
+    ["native", "a", "bqueue 清一下"],
+  ]);
+  assert.equal(dev.calls[0][0], "native");
 });
 
 test("native queue: reconnect, overlapping reload, cleanup and no double delivery", async () => {
@@ -104,6 +119,6 @@ test("native queue: restore Reflect.get even if discovery fails synchronously", 
   const get = Reflect.get;
   assert.throws(() => registerNativeQueue({
     agents: { ref: () => ({ queue: {} }), list() { throw new Error("disconnected"); } },
-  }), /disconnected/);
+  }, () => []), /disconnected/);
   assert.equal(Reflect.get, get);
 });
